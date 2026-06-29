@@ -1,0 +1,3024 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>رحلة الطيار في عالم التوابع - محاكي الطيران ثلاثي الأبعاد</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js for 3D Graphics -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background: radial-gradient(circle at center, #070f1e 0%, #02040a 100%);
+        }
+        .hud-font {
+            font-family: 'Orbitron', 'Tajawal', sans-serif;
+        }
+        .glow-cyan {
+            box-shadow: 0 0 25px rgba(6, 182, 212, 0.25);
+            border-color: rgba(6, 182, 212, 0.45);
+        }
+        .glow-amber {
+            box-shadow: 0 0 25px rgba(245, 158, 11, 0.25);
+            border-color: rgba(245, 158, 11, 0.45);
+        }
+        .glow-green {
+            box-shadow: 0 0 25px rgba(16, 185, 129, 0.25);
+            border-color: rgba(16, 185, 129, 0.45);
+        }
+        .glow-red {
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.25);
+            border-color: rgba(239, 68, 68, 0.45);
+        }
+        .scanline {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(6, 182, 212, 0.015) 50%,
+                rgba(6, 182, 212, 0.015)
+            );
+            background-size: 100% 4px;
+        }
+        #flight-container canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 1.25rem;
+        }
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(6, 182, 212, 0.3);
+            border-radius: 10px;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 10px rgba(6, 182, 212, 0.3); }
+            50% { box-shadow: 0 0 20px rgba(6, 182, 212, 0.6); }
+        }
+        .ai-glow {
+            animation: pulseGlow 2s infinite;
+        }
+        #joystick-base {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen overflow-x-hidden scanline selection:bg-cyan-500 selection:text-slate-950 p-3 md:p-6">
+
+    <div id="game-app" class="flex flex-col min-h-[92vh] max-w-7xl mx-auto justify-between gap-4">
+        
+        <!-- ================= UNIFIED HUD STATS HEADER ================= -->
+        <header class="border border-slate-800 bg-slate-950/90 backdrop-blur rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 glow-cyan">
+            <div class="flex items-center gap-3">
+                <div class="bg-gradient-to-tr from-cyan-600 to-emerald-600 p-2.5 rounded-xl border border-cyan-400/30 shadow-[0_0_15px_rgba(6,182,212,0.4)]">
+                    <svg class="w-6 h-6 text-white transform -rotate-45" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg md:text-xl font-black bg-gradient-to-l from-cyan-400 via-teal-300 to-emerald-200 bg-clip-text text-transparent">رحلة الطيار في عالم التوابع 3D</h1>
+                    <p class="text-[11px] text-slate-400 tracking-wider">نظام محاكاة الطيران والتعلم التفاعلي النحوي ثلاثي الأبعاد</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 md:gap-4">
+                <!-- Navigation & Pause Controls -->
+                <button id="hud-home-btn" onclick="backToMap()" class="hidden bg-slate-900 hover:bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold text-cyan-400 transition-colors">
+                    🏠 الرئيسية
+                </button>
+                <button id="hud-back-btn" onclick="handleNavigationBack()" class="hidden bg-slate-900 hover:bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-400 transition-colors">
+                    ↩️ رجوع
+                </button>
+                <button id="hud-pause-btn" onclick="togglePauseGame()" class="hidden bg-slate-900 hover:bg-slate-850 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-500 transition-colors">
+                    ⏸️ إيقاف مؤقت
+                </button>
+
+                <!-- Pilot Profile HUD Info -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span class="text-slate-400 text-[10px] font-bold">الطيار:</span>
+                    <span id="hud-pilot-name" class="text-cyan-300 text-xs font-bold">زائر</span>
+                </div>
+
+                <!-- Score Indicator -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span class="text-slate-400 text-[10px] font-bold">النقاط:</span>
+                    <span id="hud-score" class="hud-font text-cyan-400 text-sm font-bold tracking-widest">0000</span>
+                </div>
+
+                <!-- Lives Bar -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span class="text-slate-400 text-[10px] font-bold">الطاقة:</span>
+                    <div id="hud-lives" class="flex items-center gap-0.5 text-red-500 text-sm tracking-wide">
+                        ❤️❤️❤️❤️❤️
+                    </div>
+                </div>
+
+                <!-- Level progress -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span class="text-slate-400 text-[10px] font-bold">المستوى:</span>
+                    <span id="hud-level-num" class="hud-font text-emerald-400 text-xs font-bold">01 / 20</span>
+                </div>
+
+                <!-- Pilot Rank -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span class="text-slate-400 text-[10px] font-bold">الرتبة:</span>
+                    <span id="hud-rank" class="text-[10px] bg-cyan-950/50 text-cyan-300 border border-cyan-800/60 px-2 py-0.5 rounded-md font-bold">طيار مبتدئ</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- ================= MAIN UNIFIED CONSOLE AREA ================= -->
+        <main class="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-grow items-stretch">
+            
+            <!-- LEFT PANEL: Co-Pilot AI Radio & Logs -->
+            <div class="lg:col-span-1 flex flex-col gap-4">
+                
+                <!-- Co-Pilot AI Radio Assistant -->
+                <div class="border border-slate-800 bg-slate-950/95 rounded-2xl p-4 flex flex-col justify-between glow-cyan h-[280px] ai-glow">
+                    <div class="flex flex-col h-full justify-between">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-cyan-400 text-base animate-pulse">🤖</span>
+                                <h3 class="font-bold text-xs text-slate-300 tracking-wider">مساعد الطيار النحوي (Gemini AI)</h3>
+                            </div>
+                            <span class="text-[9px] bg-cyan-950 text-cyan-300 px-1.5 py-0.5 rounded-full font-mono">متصل</span>
+                        </div>
+                        
+                        <div id="co-pilot-box" class="text-xs text-slate-400 leading-relaxed overflow-y-auto flex-grow mb-2 pr-1 space-y-2">
+                            <p id="co-pilot-text">
+                                مرحباً بك أيها الطيار في كابينة القيادة الذكية. أدخل اسمك في لوحة الترحيب أولاً وجهز مقاتلتك للإقلاع واختراق حاجز الصوت!
+                            </p>
+                        </div>
+
+                        <!-- Mini radio chat input -->
+                        <div class="flex gap-1.5 items-center mt-1 border-t border-slate-900 pt-2">
+                            <input id="copilot-input" type="text" placeholder="اسأل مساعد الطيار عن النحو..." class="bg-slate-900 border border-slate-800 text-[10px] text-slate-100 placeholder-slate-500 rounded-lg px-2 py-1.5 flex-grow focus:outline-none focus:border-cyan-500">
+                            <button onclick="sendCopilotMessage()" class="bg-cyan-600 hover:bg-cyan-500 text-slate-950 p-1.5 rounded-lg text-xs font-bold transition-all shrink-0">
+                                📡 ارسل
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Flight Terminal Logs -->
+                <div class="border border-slate-800 bg-slate-950/95 rounded-2xl p-4 h-[180px] lg:flex-grow flex flex-col glow-cyan">
+                    <div class="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
+                        <span class="relative flex h-2 w-2">
+                          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+                          <span class="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span>
+                        </span>
+                        <h3 class="font-bold text-xs text-slate-300 hud-font uppercase tracking-wider">سجل اتصالات قمرة القيادة</h3>
+                    </div>
+                    <div id="terminal-logs" class="text-[10px] font-mono text-cyan-500/80 space-y-1.5 overflow-y-auto flex-grow pr-1">
+                        <div>&gt; الأنظمة ثلاثية الأبعاد متصلة... جاهز للتشغيل.</div>
+                        <div>&gt; الرجاء تسجيل اسمك العسكري واختيار مقاتلتك لبدء المهمة.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER AREA: Multi-screen Dynamic Cockpit Monitor -->
+            <div class="lg:col-span-3 flex flex-col gap-4">
+                
+                <!-- SCREEN 1: PILOT REGISTRATION AND HANGAR SETUP -->
+                <div id="screen-welcome" class="border border-slate-800 bg-slate-950/90 rounded-2xl p-6 md:p-8 flex flex-col justify-between glow-cyan relative overflow-hidden flex-grow min-h-[460px]">
+                    <div class="absolute inset-0 bg-gradient-to-b from-cyan-500/5 to-transparent pointer-events-none"></div>
+                    
+                    <div class="text-center mb-4">
+                        <h2 class="text-2xl md:text-3xl font-black bg-gradient-to-l from-white via-cyan-100 to-emerald-300 bg-clip-text text-transparent">تسجيل الطيار وتخصيص الطائرة الحربية</h2>
+                        <p class="text-slate-400 text-xs mt-1">أدخل اسمك العسكري وقم بتجهيز المقاتلة بطلاء التمويه المناسب قبل الإقلاع.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center flex-grow my-4">
+                        <!-- Setup Controls Panel -->
+                        <div class="space-y-4 bg-slate-900/60 border border-slate-850 p-4 rounded-xl">
+                            <!-- Name input (Wajib) -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1.5">✍️ الاسم العسكري للطيار (مطلوب للبدء):</label>
+                                <input id="pilot-name-input" type="text" placeholder="مثال: الصقر_الذهبي" class="w-full bg-slate-950 border border-slate-800 text-xs text-slate-100 rounded-lg px-3 py-2.5 focus:outline-none focus:border-cyan-500 font-bold" oninput="validateHangarForm()">
+                            </div>
+
+                            <!-- Jet Model Selector -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1.5">🛩️ اختر نموذج المقاتلة الحربية:</label>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button onclick="selectJetModel('f22')" id="btn-model-f22" class="border-2 border-cyan-500 bg-cyan-950/40 text-cyan-300 p-2 rounded-lg text-[10px] font-black transition-all">
+                                        F-22 Raptor<br><span class="text-[8px] text-slate-400">سرعة متفوقة</span>
+                                    </button>
+                                    <button onclick="selectJetModel('f35')" id="btn-model-f35" class="border border-slate-850 bg-slate-950 text-slate-400 p-2 rounded-lg text-[10px] font-black transition-all">
+                                        F-35 Strike<br><span class="text-[8px] text-slate-400">حماية معززة</span>
+                                    </button>
+                                    <button onclick="selectJetModel('su57')" id="btn-model-su57" class="border border-slate-850 bg-slate-950 text-slate-400 p-2 rounded-lg text-[10px] font-black transition-all">
+                                        Su-57 Felon<br><span class="text-[8px] text-slate-400">مناورة قتالية</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Jet Color Selector -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1.5">🎨 حدد طلاء التمويه الحربي للهيكل:</label>
+                                <div class="flex items-center gap-2.5">
+                                    <button onclick="selectJetColor('#475569', 'grey')" id="color-grey" class="w-8 h-8 rounded-full border-2 border-white bg-slate-600 transition-all shadow-md"></button>
+                                    <button onclick="selectJetColor('#1e3a8a', 'blue')" id="color-blue" class="w-8 h-8 rounded-full border border-slate-800 bg-blue-900 transition-all shadow-md"></button>
+                                    <button onclick="selectJetColor('#b45309', 'camo')" id="color-camo" class="w-8 h-8 rounded-full border border-slate-800 bg-amber-700 transition-all shadow-md"></button>
+                                    <button onclick="selectJetColor('#991b1b', 'crimson')" id="color-crimson" class="w-8 h-8 rounded-full border border-slate-800 bg-red-800 transition-all shadow-md"></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Info Preview Card -->
+                        <div class="border border-slate-800 bg-slate-950/60 rounded-xl p-4 h-full flex flex-col justify-between text-center min-h-[180px]">
+                            <div class="text-slate-400 text-[11px] mb-2 font-mono">--- أنظمة الطيران والقتال الآلي ---</div>
+                            <div class="flex-grow flex items-center justify-center text-5xl animate-bounce">
+                                🚀
+                            </div>
+                            <div class="text-[10px] text-slate-300 leading-relaxed bg-slate-900/60 p-2 rounded border border-slate-850 mt-2">
+                                <strong class="text-cyan-400">نظام إطلاق النار التلقائي:</strong> تم دمج آلية إطلاق ليزر تكتيكية تلقائية مستمرة للتعامل الفوري مع أي هجمات معادية أثناء جمع صناديق التوابع.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Confirm button -->
+                    <button id="btn-hangar-confirm" disabled onclick="confirmHangarAndLaunch()" class="w-full bg-slate-800 border border-slate-700 text-slate-500 font-black py-3 rounded-xl transition-all text-base cursor-not-allowed">
+                        يرجى كتابة اسمك العسكري أولاً لتجهيز المقاتلة 🛫
+                    </button>
+                </div>
+
+                <!-- SCREEN 2: WORLD MISSION MAP -->
+                <div id="screen-map" class="hidden border border-slate-800 bg-slate-950/90 rounded-2xl p-5 flex-col glow-cyan flex-grow min-h-[460px]">
+                    <div class="flex items-center justify-between mb-4 border-b border-slate-900 pb-3">
+                        <div>
+                            <h2 class="text-lg font-black text-cyan-300">خريطة كوكب الأرض الجغرافية</h2>
+                            <p class="text-[10px] text-slate-400">اختر الإقليم والمستوى المطلوب لبدء رحلة الاستعادة النحوية.</p>
+                        </div>
+                        <div class="text-xs bg-slate-900 px-3 py-1 rounded-lg border border-slate-800">
+                            معدل التقدم الكلي: <span id="map-progress" class="hud-font font-bold text-emerald-400">0%</span>
+                        </div>
+                    </div>
+
+                    <!-- 6 Regions Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 flex-grow">
+                        <!-- Region 1: Base (Level 1-5) -->
+                        <div id="region-0" class="border border-slate-800 bg-slate-900/40 p-3.5 rounded-xl flex flex-col justify-between transition-all duration-300 hover:border-slate-700">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-lg">🛫</span>
+                                    <span class="text-[8px] font-bold bg-cyan-950 text-cyan-300 px-1.5 py-0.5 rounded">المستويات 1-5</span>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-100">مروج القاعدة والتحليق الأساسي</h3>
+                                <p class="text-[10px] text-slate-400 mt-1 mb-2">تعليم مفهوم التوابع العام. التحديات: صخور فضائية متطايرة فقط (Zon Batu Asteroid - Sesuai untuk memanaskan enjin).</p>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="w-full bg-slate-950 rounded-full h-1 overflow-hidden">
+                                    <div id="region-progress-0" class="bg-cyan-500 h-1" style="width: 0%"></div>
+                                </div>
+                                <button onclick="showRegionLevels(1, 5, 'مروج القاعدة الجوية')" class="w-full text-center bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-800/60 text-cyan-300 py-1 rounded-lg text-[10px] font-bold transition-colors">
+                                    دخول القطاع الجغرافي
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Region 2: Desert (Level 6-10) -->
+                        <div id="region-1" class="border border-slate-800 bg-slate-900/40 p-3.5 rounded-xl flex flex-col justify-between transition-all duration-300 hover:border-slate-700">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-lg">🏜️</span>
+                                    <span class="text-[8px] font-bold bg-amber-950 text-amber-300 px-1.5 py-0.5 rounded">المستويات 6-10</span>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-100">الصحراء الكبرى والمنعوت</h3>
+                                <p class="text-[10px] text-slate-400 mt-1 mb-2">النعت الحقيقي والسببي والمطابقة. التحديات: هجوم دوريات طائرات العدو النفاثة الثابتة (Jet Musuh Statik - Ujian sasaran tembakan).</p>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="w-full bg-slate-950 rounded-full h-1 overflow-hidden">
+                                    <div id="region-progress-1" class="bg-amber-500 h-1" style="width: 0%"></div>
+                                </div>
+                                <button onclick="showRegionLevels(6, 10, 'صحراء النعت الكبرى')" class="w-full text-center bg-amber-950/80 hover:bg-amber-900 border border-amber-800/60 text-amber-300 py-1 rounded-lg text-[10px] font-bold transition-colors">
+                                    دخول القطاع الجغرافي
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Region 3: Ocean (Level 11-13) -->
+                        <div id="region-2" class="border border-slate-800 bg-slate-900/40 p-3.5 rounded-xl flex flex-col justify-between transition-all duration-300 hover:border-slate-700">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-lg">🌊</span>
+                                    <span class="text-[8px] font-bold bg-blue-950 text-blue-300 px-1.5 py-0.5 rounded">المستويات 11-13</span>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-100">محيط التوكيد الأزرق العاصف</h3>
+                                <p class="text-[10px] text-slate-400 mt-1 mb-2">التوكيد اللفظي والمعنوي وشروطه. التحديات: طائرات العدو النفاثة اللينة السريعة التي تتحرك يسارًا ويمينًا (Jet Musuh Lincah).</p>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="w-full bg-slate-950 rounded-full h-1 overflow-hidden">
+                                    <div id="region-progress-2" class="bg-blue-500 h-1" style="width: 0%"></div>
+                                </div>
+                                <button onclick="showRegionLevels(11, 13, 'محيط التوكيد التكتيكي')" class="w-full text-center bg-blue-950/80 hover:bg-blue-900 border border-blue-800/60 text-blue-300 py-1 rounded-lg text-[10px] font-bold transition-colors">
+                                    دخول القطاع الجغرافي
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Region 4: Tech City (Level 14-16) -->
+                        <div id="region-3" class="border border-slate-800 bg-slate-900/40 p-3.5 rounded-xl flex flex-col justify-between transition-all duration-300 hover:border-slate-700">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-lg">🏙️</span>
+                                    <span class="text-[8px] font-bold bg-emerald-950 text-emerald-300 px-1.5 py-0.5 rounded">المستويات 14-16</span>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-100">مدينة التكنولوجيا العصرية</h3>
+                                <p class="text-[10px] text-slate-400 mt-1 mb-2">قواعد حروف العطف ومعانيها. التحديات: طائرات لينة متحركة في لفل 14-15، والبدء بالمنطقة الحربية الشاملة في لفل 16 (Zon Perang Total).</p>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="w-full bg-slate-950 rounded-full h-1 overflow-hidden">
+                                    <div id="region-progress-3" class="bg-emerald-500 h-1" style="width: 0%"></div>
+                                </div>
+                                <button onclick="showRegionLevels(14, 16, 'مدينة التكنولوجيا والعطف')" class="w-full text-center bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-800/60 text-emerald-300 py-1 rounded-lg text-[10px] font-bold transition-colors">
+                                    دخول القطاع الجغرافي
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Region 5: Mountain (Level 17-19) -->
+                        <div id="region-4" class="border border-slate-800 bg-slate-900/40 p-3.5 rounded-xl flex flex-col justify-between transition-all duration-300 hover:border-slate-700">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-lg">🏔️</span>
+                                    <span class="text-[8px] font-bold bg-purple-950 text-purple-300 px-1.5 py-0.5 rounded">المستويات 17-19</span>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-100">الجبال الجليدية الوعرة</h3>
+                                <p class="text-[10px] text-slate-400 mt-1 mb-2">مفهوم البدل ومطابقته. التحديات: معارك الحرب الكاملة والشاملة مع سفن الفضاء الحربية (Zon Perang Total).</p>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="w-full bg-slate-950 rounded-full h-1 overflow-hidden">
+                                    <div id="region-progress-4" class="bg-purple-500 h-1" style="width: 0%"></div>
+                                </div>
+                                <button onclick="showRegionLevels(17, 19, 'جبال البدل الجليدية')" class="w-full text-center bg-purple-950/80 hover:bg-purple-900 border border-purple-800/60 text-purple-300 py-1 rounded-lg text-[10px] font-bold transition-colors">
+                                    دخول القطاع الجغرافي
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Region 6: Space Station (Level 20) -->
+                        <div id="region-5" class="border border-slate-800 bg-slate-900/40 p-3.5 rounded-xl flex flex-col justify-between transition-all duration-300 hover:border-slate-700">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-lg">🌌</span>
+                                    <span class="text-[8px] font-bold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded">المستوى 20</span>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-100">الغلاف الجوي وحماية الخادم</h3>
+                                <p class="text-[10px] text-slate-400 mt-1 mb-2">المواجهة الكبرى والأخيرة لجميع قواعد التوابع. التحديات: حرب كاملة شاملة ضد أقوى السفن الحربية لإنقاذ السيرفر (Zon Perang Total!).</p>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="w-full bg-slate-950 rounded-full h-1 overflow-hidden">
+                                    <div id="region-progress-5" class="bg-indigo-500 h-1" style="width: 0%"></div>
+                                </div>
+                                <button onclick="showRegionLevels(20, 20, 'محطة الفضاء النهائية')" class="w-full text-center bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-800/60 text-indigo-300 py-1 rounded-lg text-[10px] font-bold transition-colors">
+                                    المواجهة الكبرى والأخيرة 🚀
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SCREEN 3: LEVEL SELECTOR FOR SELECTED REGION -->
+                <div id="screen-levels" class="hidden border border-slate-800 bg-slate-950/90 rounded-2xl p-5 flex-col glow-cyan flex-grow min-h-[460px]">
+                    <div class="flex items-center justify-between mb-4 border-b border-slate-900 pb-3">
+                        <div class="flex items-center gap-3">
+                            <button onclick="backToMap()" class="text-[10px] text-cyan-400 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 transition-colors">
+                                ➔ العودة للخريطة
+                            </button>
+                            <h2 id="selected-region-title" class="text-base font-black text-cyan-300">القطاع الجغرافي المختار</h2>
+                        </div>
+                        
+                        <!-- AI GENERATED CHALLENGE OPTION -->
+                        <button onclick="requestAICustomChallenge()" class="bg-gradient-to-l from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white border border-cyan-500/30 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-[0_0_10px_rgba(6,182,212,0.2)]">
+                            🛡️ طلب اختبار ذكاء اصطناعي (Gemini AI)
+                        </button>
+                    </div>
+
+                    <div id="levels-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3 flex-grow">
+                        <!-- Dynamic Levels inserted here -->
+                    </div>
+                </div>
+
+                <!-- SCREEN 4: EXPLORATION (3D FLIGHT SIMULATOR WITH IN-GAME HUD) -->
+                <div id="screen-exploration" class="hidden border border-slate-800 bg-slate-950/90 rounded-2xl p-4 flex-col glow-cyan relative flex-grow min-h-[460px]">
+                    
+                    <!-- Exploration HUD header -->
+                    <div class="flex flex-wrap items-center justify-between border-b border-slate-900 pb-2.5 mb-2.5 gap-2">
+                        <div>
+                            <span id="exploration-level-tag" class="text-[9px] font-bold bg-amber-950 text-amber-400 border border-amber-800 px-2 py-0.5 rounded">مهمة المستوى 01</span>
+                            <h3 id="exploration-level-title" class="text-xs md:text-sm font-bold text-slate-100 inline-block mr-2">مفهوم التوابع والتبعية الإعرابية</h3>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="bypassExploration()" class="text-[9px] bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 px-2.5 py-1 rounded-lg transition-colors">
+                                ⚙️ تخطي الطيران (القرصنة المباشرة)
+                            </button>
+                            <span class="text-[11px] text-slate-400">صناديق المعطيات المستردة: <span id="fragments-count" class="hud-font text-cyan-400 font-bold">0 / 5</span></span>
+                        </div>
+                    </div>
+
+                    <!-- Interactive 3D Canvas Area -->
+                    <div id="flight-container" class="relative bg-slate-950 border border-slate-900 rounded-xl overflow-hidden flex-grow flex items-center justify-center min-h-[300px]">
+                        <div id="threejs-canvas-wrapper" class="w-full h-full absolute inset-0"></div>
+
+                        <!-- Hologram Notification HUD -->
+                        <div id="hud-message" class="absolute inset-x-3 top-3 pointer-events-none flex justify-center z-10">
+                            <div class="bg-slate-900/95 border border-cyan-500/50 text-cyan-300 text-[10px] py-1.5 px-3.5 rounded-lg text-center shadow-lg font-bold">
+                                ⚡ الطائرة تطلق الليزر أوتوماتيكياً! التقط 5 صناديق لتفعيل لوحة التشفير!
+                            </div>
+                        </div>
+
+                        <!-- PAUSED OVERLAY -->
+                        <div id="paused-overlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center z-30">
+                            <h2 class="text-2xl md:text-4xl font-black text-amber-400 mb-3 tracking-widest hud-font">PAUSED</h2>
+                            <p class="text-xs text-slate-300 mb-6">تم تعليق الطيران مؤقتاً لمراجعة الأنظمة.</p>
+                            <button onclick="togglePauseGame()" class="bg-gradient-to-l from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 font-black px-6 py-2.5 rounded-xl text-xs transition-all transform hover:-translate-y-0.5">
+                                استئناف التحليق الفوري 🚀
+                            </button>
+                        </div>
+
+                        <div id="damage-flash" class="absolute inset-0 bg-red-600/30 opacity-0 pointer-events-none transition-opacity duration-150 z-20"></div>
+
+                        <!-- Virtual Joystick for Mobile Devices -->
+                        <div id="joystick-container" class="absolute bottom-4 left-4 z-20 pointer-events-auto md:hidden">
+                            <div id="joystick-base" class="w-24 h-24 bg-slate-900/85 border-2 border-cyan-500/40 rounded-full flex items-center justify-center relative shadow-[0_0_15px_rgba(6,182,212,0.2)]">
+                                <div id="joystick-handle" class="w-10 h-10 bg-cyan-500 rounded-full cursor-pointer absolute shadow-md"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SCREEN 4B: INTERMEDIARY TACTICAL GRAMMAR NOTEBOOK -->
+                <div id="screen-notebook-briefing" class="hidden border border-slate-800 bg-slate-950/95 rounded-2xl p-6 flex-col glow-cyan flex-grow min-h-[460px] justify-between">
+                    <div>
+                        <div class="flex items-center justify-between border-b border-slate-850 pb-3 mb-4">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">📖</span>
+                                <h3 class="text-lg font-black text-cyan-300">مفكرة الطيران النحوية: شفرة البيانات المسترجعة</h3>
+                            </div>
+                            <span class="text-[9px] bg-slate-900 px-2 py-1 rounded border border-slate-800 text-cyan-400 tracking-wider font-mono">DECRYPTED-FILE</span>
+                        </div>
+
+                        <!-- Educational notes content -->
+                        <div class="bg-slate-900/40 border border-slate-850 rounded-xl p-5 mb-5 max-h-[250px] overflow-y-auto leading-relaxed text-slate-200 text-xs md:text-sm space-y-4">
+                            <div id="notebook-curriculum-content">
+                                <!-- Loaded dynamically -->
+                            </div>
+                        </div>
+
+                        <div class="bg-cyan-950/20 border border-cyan-800/40 rounded-xl p-3.5 text-xs text-cyan-200 flex items-start gap-2.5">
+                            <span class="text-sm">💡</span>
+                            <p><strong>توجيه المساعد الآلي:</strong> اقرأ وافهم هذه المعلومات والملخصات النحوية، ثم اضغط على زر المتابعة بالأسفل فوراً لفتح نظام فك قفل التشفير والتحقق من سلامة البيانات النحوية.</p>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-900 flex justify-end">
+                        <button onclick="transitionToActiveQuiz()" class="w-full sm:w-auto bg-gradient-to-l from-cyan-500 to-emerald-600 hover:from-cyan-400 hover:to-emerald-500 text-slate-950 font-black px-8 py-3.5 rounded-xl text-sm transition-all transform hover:-translate-y-0.5">
+                            أكملت الدراسة، الانتقال للاختبار النحوي ➔
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SCREEN 5: GRAMMAR DECRYPTION QUIZ -->
+                <div id="screen-quiz" class="hidden border border-slate-800 bg-slate-950/90 rounded-2xl p-6 flex-col glow-amber flex-grow min-h-[460px]">
+                    
+                    <div class="flex items-center justify-between border-b border-slate-900 pb-3 mb-4">
+                        <div class="flex items-center gap-3">
+                            <span class="text-[9px] font-bold bg-amber-950 text-amber-400 border border-amber-800 px-2.5 py-0.5 rounded">لوحة التشفير النشطة</span>
+                            <h3 class="text-xs md:text-sm font-bold text-slate-100">اختبار استرجاع سلامة البيانات النحوية</h3>
+                        </div>
+                        <div id="quiz-question-counter" class="text-xs text-slate-400 font-mono">
+                            السؤال: <span class="text-amber-400 font-bold">1 / 1</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 mb-4">
+                        <span class="text-[9px] text-cyan-400 font-bold block mb-1">💡 ملخص القاعدة النشطة:</span>
+                        <p id="quiz-educational-tip" class="text-xs text-slate-300 leading-relaxed">
+                            النعت يتبع المنعوت في التذكير والتأنيث، والتعريف والتنكير، والحركة الإعرابية.
+                        </p>
+                    </div>
+
+                    <!-- Question text -->
+                    <div class="bg-slate-950 border border-slate-900 p-4 rounded-xl mb-4 relative overflow-hidden">
+                        <div class="absolute top-0 right-0 h-1 bg-amber-500 w-12 rounded"></div>
+                        <span class="text-[10px] text-slate-400 font-bold block mb-1">قم بتحليل الجملة اللغوية وحل الرمز:</span>
+                        <h4 id="quiz-question-text" class="text-sm md:text-base font-extrabold text-slate-100 leading-relaxed">
+                            جاء الطالبُ المجتهدُ. ما إعراب "المجتهدُ"؟
+                        </h4>
+                    </div>
+
+                    <!-- Dynamic Options -->
+                    <div id="quiz-options-container" class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                        <!-- Options generated here -->
+                    </div>
+
+                    <div id="quiz-feedback-box" class="hidden flex flex-col gap-3 my-3">
+                        <div id="quiz-feedback" class="rounded-xl p-3.5 text-xs font-bold text-center transition-all duration-300">
+                            رسالة فك التشفير تظهر هنا
+                        </div>
+                        
+                        <!-- AI Mistake Analyzer Button -->
+                        <button id="ai-explain-btn" class="hidden bg-slate-900 hover:bg-slate-800 border border-indigo-500/30 text-indigo-300 py-2 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2">
+                            <span>🤖 اطلب شرحاً دقيقاً من الذكاء الاصطناعي (Gemini AI)</span>
+                            <span id="ai-explain-loader" class="hidden animate-spin rounded-full h-3.5 w-3.5 border-t-2 border-b-2 border-indigo-400"></span>
+                        </button>
+
+                        <div id="ai-explanation-content" class="hidden bg-indigo-950/30 border border-indigo-900 rounded-xl p-4 text-xs text-slate-300 leading-relaxed max-h-[140px] overflow-y-auto">
+                            <!-- Gemini answer will be loaded here -->
+                        </div>
+                    </div>
+
+                    <div class="mt-auto pt-3 border-t border-slate-900 flex justify-between items-center">
+                        <span class="text-[10px] text-slate-500 font-mono">نظام الحماية المركزي v5.5</span>
+                        <button id="quiz-next-btn" disabled onclick="handleQuizNext()" class="bg-slate-900 border border-slate-800 text-slate-400 px-5 py-2 rounded-lg text-xs font-bold transition-all hover:bg-slate-850 disabled:opacity-50">
+                            متابعة لفك التشفير ➔
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SCREEN 6: MISSION COMPLETION / LEVEL WON -->
+                <div id="screen-success" class="hidden border border-slate-800 bg-slate-950/90 rounded-2xl p-6 md:p-8 flex-col items-center justify-center text-center glow-green flex-grow min-h-[460px]">
+                    <div class="w-16 h-16 bg-emerald-950/50 border border-emerald-500/40 rounded-full flex items-center justify-center text-3xl mb-4 shadow-[0_0_20px_rgba(16,185,129,0.3)] animate-bounce">
+                        🎉
+                    </div>
+
+                    <h2 class="text-xl md:text-2xl font-black text-emerald-400 mb-2">اكتملت مهمة فك التشفير بنجاح!</h2>
+                    <p id="success-level-title" class="text-xs text-slate-300 max-w-md mb-5">
+                        لقد تمت بنجاح استعادة حزمة البيانات النحوية المكتشفة وتحديث قاعدة البيانات للقطاع النشط.
+                    </p>
+
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 w-full max-w-sm mb-6 space-y-2.5 text-xs">
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-400">النقاط الإضافية المكتسبة:</span>
+                            <span id="reward-points" class="hud-font text-emerald-400 font-bold">+200</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-400">النقاط الإجمالية الحالية:</span>
+                            <span id="reward-total-score" class="hud-font text-cyan-400 font-bold">1200</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-400">حالة سلامة القطاع الحالي:</span>
+                            <span class="text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded font-bold">مستقر بنسبة 100%</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-3 w-full max-w-md">
+                        <button onclick="backToMap()" class="flex-1 bg-slate-900 hover:bg-slate-850 text-slate-200 border border-slate-800 py-2.5 rounded-lg text-xs font-bold transition-all">
+                            العودة لخريطة القطاعات
+                        </button>
+                        <button id="success-next-btn" onclick="goToNextLevel()" class="flex-1 bg-gradient-to-l from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 py-2.5 rounded-lg text-xs font-black shadow transition-all transform hover:-translate-y-0.5">
+                            بدء المهمة التالية 🚀
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SCREEN 7: MISSION FAILED / LEVEL LOST -->
+                <div id="screen-failed" class="hidden border border-slate-800 bg-slate-950/90 rounded-2xl p-6 md:p-8 flex-col items-center justify-center text-center glow-red flex-grow min-h-[460px]">
+                    <div class="w-16 h-16 bg-red-950/50 border border-red-500/40 rounded-full flex items-center justify-center text-3xl mb-4 shadow-[0_0_20px_rgba(239,68,68,0.3)] animate-pulse">
+                        ⚠️
+                    </div>
+
+                    <h2 class="text-xl md:text-2xl font-black text-red-500 mb-2">فشل فك التشفير النحوي ومحاكاة الطيران!</h2>
+                    <p class="text-xs text-slate-300 max-w-md mb-5">
+                        لقد فقدت مقاتلتك طاقتها الحربية بالكامل بسبب الاصطدامات. راجع درس المفكرة النحوية وحاول ثانية!
+                    </p>
+
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 w-full max-w-sm mb-6 text-xs text-slate-400">
+                        ملاحظة: يمكنك دراسة القواعد في القطاع ومراجعتها بدقة لتستطيع اجتياز حراس العدو بنجاح.
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-3 w-full max-w-md">
+                        <button onclick="backToMap()" class="flex-1 bg-slate-900 hover:bg-slate-850 text-slate-200 border border-slate-800 py-2.5 rounded-lg text-xs font-bold transition-all">
+                            الانسحاب للخريطة
+                        </button>
+                        <button onclick="restartCurrentLevel()" class="flex-1 bg-gradient-to-l from-red-500 to-amber-600 hover:from-red-400 hover:to-amber-500 text-slate-950 py-2.5 rounded-lg text-xs font-black shadow transition-all transform hover:-translate-y-0.5">
+                            إعادة إطلاق المهمة 🔄
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SCREEN 8: ULTIMATE VICTORY (GAME FINISHED) -->
+                <div id="screen-game-complete" class="hidden border border-slate-800 bg-slate-950/90 rounded-2xl p-6 md:p-10 flex-col items-center justify-center text-center glow-cyan flex-grow min-h-[460px]">
+                    <div class="relative mb-5">
+                        <div class="absolute -inset-1 bg-gradient-to-r from-yellow-500 to-amber-400 rounded-full blur opacity-75 animate-pulse"></div>
+                        <div class="relative w-24 h-24 bg-gradient-to-tr from-yellow-600 to-amber-400 rounded-full flex items-center justify-center text-5xl shadow-2xl">
+                            🥇
+                        </div>
+                    </div>
+
+                    <h2 class="text-2xl md:text-4xl font-black bg-gradient-to-l from-amber-400 via-yellow-200 to-white bg-clip-text text-transparent mb-2">وسام خبير التوابع الذهبي</h2>
+                    <p class="text-emerald-400 text-sm md:text-base font-bold tracking-wider mb-5">تمت حماية وإصلاح قاعدة البيانات النحوية للغة العربية بالكامل!</p>
+
+                    <p class="max-w-xl text-slate-300 text-xs md:text-sm leading-relaxed mb-6">
+                        أيها الطيار البطل المتميز، بفضل قدرتك الفائقة ومناوراتك الجوية في فهم قواعد <strong class="text-cyan-400">التوابع الأربعة (النعت، التوكيد، العطف، البدل)</strong>، قمت بحماية التراث اللغوي وحفظه للأبد!
+                    </p>
+
+                    <!-- Stats -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 w-full max-w-2xl mb-6 text-xs">
+                        <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl">
+                            <span class="text-slate-400 block mb-1">الرتبة النهائية</span>
+                            <span class="font-bold text-amber-400">قائد الطيران اللغوي</span>
+                        </div>
+                        <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl">
+                            <span class="text-slate-400 block mb-1">النقاط الكلية</span>
+                            <span id="final-score" class="text-sm font-bold text-cyan-400 hud-font">0000</span>
+                        </div>
+                        <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl">
+                            <span class="text-slate-400 block mb-1">نسبة الفهم النحوي</span>
+                            <span class="text-sm font-bold text-emerald-400">100%</span>
+                        </div>
+                        <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl">
+                            <span class="text-slate-400 block mb-1">الأوسمة والجوائز</span>
+                            <span class="text-sm font-bold text-purple-400">6 أوسمة كاملة</span>
+                        </div>
+                    </div>
+
+                    <button onclick="restartWholeGame()" class="bg-gradient-to-l from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black px-8 py-3 rounded-xl text-xs shadow transition-all hover:shadow-[0_0_20px_rgba(6,182,212,0.4)]">
+                        إعادة تشغيل النظام والرحلة من جديد 🔄
+                    </button>
+                </div>
+
+            </div>
+
+        </main>
+
+        <!-- ================= BOTTOM PANEL: PILOT DECORATIONS & BADGES ================= -->
+        <footer class="border border-slate-800 bg-slate-950/80 backdrop-blur rounded-2xl p-4 glow-cyan flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <span class="text-2xl">🏅</span>
+                <div>
+                    <h4 class="font-bold text-xs text-slate-200">صالة أوسمة القيادة الجوية النحوية</h4>
+                    <p class="text-[10px] text-slate-400">افتح قفل الإنجازات عن طريق إتمام أقاليم الأرض وإرساء القواعد النحوية بنجاح.</p>
+                </div>
+            </div>
+
+            <!-- Badges List -->
+            <div class="flex flex-wrap items-center gap-2">
+                <div id="badge-0" class="opacity-30 grayscale transition-all duration-300 flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg text-[10px]" title="أكمل قطاع القاعدة الجوية">
+                    <span>🛫</span>
+                    <span class="font-medium">التابع المبتدئ</span>
+                </div>
+                <div id="badge-1" class="opacity-30 grayscale transition-all duration-300 flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg text-[10px]" title="أكمل قطاع النعت">
+                    <span>🏜️</span>
+                    <span class="font-medium">فارس النعت</span>
+                </div>
+                <div id="badge-2" class="opacity-30 grayscale transition-all duration-300 flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg text-[10px]" title="أكمل قطاع التوكيد">
+                    <span>🌊</span>
+                    <span class="font-medium">درع التوكيد</span>
+                </div>
+                <div id="badge-3" class="opacity-30 grayscale transition-all duration-300 flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg text-[10px]" title="أكمل قطاع العطف">
+                    <span>🏙️</span>
+                    <span class="font-medium">جسور العطف</span>
+                </div>
+                <div id="badge-4" class="opacity-30 grayscale transition-all duration-300 flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg text-[10px]" title="أكمل قطاع البدل">
+                    <span>🏔️</span>
+                    <span class="font-medium">مهندس البدل</span>
+                </div>
+                <div id="badge-5" class="opacity-30 grayscale transition-all duration-300 flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg text-[10px]" title="أنهِ التحدي النهائي بالكامل">
+                    <span>🌌</span>
+                    <span class="font-medium">خبير التوابع</span>
+                </div>
+            </div>
+        </footer>
+
+    </div>
+
+    <script>
+        /* ================= SOUND ENGINE (WEB AUDIO API) ================= */
+        let audioCtx = null;
+        let jetEngineOsc = null;
+        let jetEngineGain = null;
+        
+        // Synth Background Music Nodes
+        let bgmIntervalId = null;
+        let bgmTempo = 135; // BPM
+        let bgmBeatCount = 0;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Play synthetic click and feedback sound effects
+        function playSound(type) {
+            try {
+                initAudio();
+                if (!audioCtx) return;
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'collect') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
+                    osc.frequency.exponentialRampToValueAtTime(1174.66, audioCtx.currentTime + 0.25); // D6
+                    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.25);
+                } else if (type === 'correct') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); 
+                    osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.12); 
+                    osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.24); 
+                    osc.frequency.setValueAtTime(1046.50, audioCtx.currentTime + 0.36); 
+                    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.6);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+                    osc.frequency.linearRampToValueAtTime(55, audioCtx.currentTime + 0.45);
+                    gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.45);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.45);
+                } else if (type === 'click') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(750, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.08);
+                } else if (type === 'laser') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(980, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(300, audioCtx.currentTime + 0.12);
+                    gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.12);
+                } else if (type === 'explosion') {
+                    // White noise explosion synthesis
+                    const bufferSize = audioCtx.sampleRate * 0.45;
+                    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    const noiseNode = audioCtx.createBufferSource();
+                    noiseNode.buffer = buffer;
+                    const filter = audioCtx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(900, audioCtx.currentTime);
+                    filter.frequency.linearRampToValueAtTime(60, audioCtx.currentTime + 0.45);
+                    
+                    const noiseGain = audioCtx.createGain();
+                    noiseGain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.45);
+
+                    noiseNode.connect(filter);
+                    filter.connect(noiseGain);
+                    noiseGain.connect(audioCtx.destination);
+                    noiseNode.start();
+                }
+            } catch (e) {
+                console.warn('Audio system warning: ', e);
+            }
+        }
+
+        // Start dynamic background music (Military Cyber Synthwave Loop)
+        function startBGM() {
+            try {
+                initAudio();
+                if (!audioCtx || bgmIntervalId) return;
+
+                const secondsPerBeat = 60 / bgmTempo;
+                bgmIntervalId = setInterval(() => {
+                    playBGMStep();
+                }, secondsPerBeat * 250); // 16th or 8th notes approximation
+            } catch(e) {
+                console.warn("BGM initialization deferred.", e);
+            }
+        }
+
+        function playBGMStep() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+
+            // Simple loopable chord progression in A-minor (A, G, F, E)
+            const chords = [
+                [220, 261.63, 329.63], // Am
+                [196, 246.94, 293.66], // G
+                [174.61, 220, 261.63], // F
+                [164.81, 207.65, 246.94] // E
+            ];
+
+            const currentChord = chords[Math.floor(bgmBeatCount / 8) % chords.length];
+            
+            // Bass line trigger on beats 0, 2, 4, 6
+            if (bgmBeatCount % 2 === 0) {
+                const bassFreq = currentChord[0] / 2; // Octave lower
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(bassFreq, now);
+                
+                // Lowpass filter for smooth synth bass feel
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(180, now);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                gain.gain.setValueAtTime(0.04, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+
+            // Synth arpeggio on individual 16th steps
+            if (bgmBeatCount % 1 === 0) {
+                const noteIndex = bgmBeatCount % currentChord.length;
+                const arpFreq = currentChord[noteIndex] * 2; // Octave higher
+                
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(arpFreq, now);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                gain.gain.setValueAtTime(0.015, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+
+            bgmBeatCount = (bgmBeatCount + 1) % 32;
+        }
+
+        function startJetEngineSound() {
+            try {
+                initAudio();
+                if (!audioCtx || jetEngineOsc) return;
+
+                jetEngineOsc = audioCtx.createOscillator();
+                jetEngineGain = audioCtx.createGain();
+                
+                jetEngineOsc.type = 'sawtooth';
+                jetEngineOsc.frequency.setValueAtTime(55, audioCtx.currentTime);
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(250, audioCtx.currentTime);
+
+                jetEngineOsc.connect(filter);
+                filter.connect(jetEngineGain);
+                jetEngineGain.connect(audioCtx.destination);
+
+                jetEngineGain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                jetEngineOsc.start();
+            } catch(e) {
+                console.warn("Jet audio engine init deferred.", e);
+            }
+        }
+
+        function setJetEngineFrequency(freq) {
+            if (jetEngineOsc && audioCtx) {
+                jetEngineOsc.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.1);
+            }
+        }
+
+        function stopJetEngineSound() {
+            if (jetEngineOsc) {
+                try {
+                    jetEngineOsc.stop();
+                    jetEngineOsc.disconnect();
+                } catch(e){}
+                jetEngineOsc = null;
+            }
+        }
+
+        /* ================= GAME CURRICULUM DATABASE (20 LEVELS) ================= */
+        const LEVELS = {
+            1: {
+                id: 1, regionIndex: 0, topicLabel: "تعريف التوابع",
+                title: "مفهوم التوابع والتبعية الإعرابية العامة",
+                tip: "التوابع هي كلمات لا تقع موقعاً رئيساً في الإعراب، وإنما تتبع ما قبلها (المتبوع) في حكمه الإعرابي رفعاً ونصباً وجراً.",
+                notes: `<h3>الدرس الأول: مفهوم التوابع</h3>
+                <p>مرحباً بك في الأكاديمية النحوية الجوية. التوابع في اللغة العربية هي كلمات تتبع ما قبلها في الإعراب.</p>
+                <p><strong>لماذا تسمى توابع؟</strong> لأنها لا تملك علامة إعرابية مستقلة خاصة بها، بل تكتسب وتتقمص الحالة الإعرابية الكاملة للكلمة السابقة لها (المتبوع).</p>
+                <p>التوابع أربعة أنواع رئيسية: <strong>النعت (الصفة)</strong>، <strong>التوكيد</strong>، <strong>العطف</strong>، و<strong>البدل</strong>.</p>
+                <p>مثال واقعي: <em>حضرَ الطالبُ المجتهدُ</em>. كلمة (المجتهدُ) نعت مرفوع لأن المتبوع (الطالبُ) فاعل مرفوع بالضمة.</p>`,
+                facts: ["حكم المتبوع", "أنواع التوابع", "الإعراب العام", "التبعية المطلقة", "أمثلة شائعة"],
+                question: "ما السبب في تسمية 'التوابع' بهذا الاسم في النحو العربي؟",
+                options: [
+                    "لأنها تتبع حروف الجر دائماً وتكون مجرورة.",
+                    "لأنها تتبع الكلمة التي قبلها (المتبوع) في حكمها الإعرابي رفعاً ونصباً وجراً.",
+                    "لأنها تلحق بالفاعل المستتر وتكون مبنية.",
+                    "لأنها تأتي دائماً بعد الأسماء الممنوعة من الصرف."
+                ],
+                correct: 1
+            },
+            2: {
+                id: 2, regionIndex: 0, topicLabel: "التوابع: حالة الرفع",
+                title: "التوابع الإعرابية: الرفع والتبعية",
+                tip: "إذا كان المتبوع مرفوعاً (فاعل، مبتدأ، خبر)، فإن التابع يجب أن يأتي مرفوعاً مثله تلبيةً لقاعدة التبعية.",
+                notes: `<h3>الدرس الثاني: التبعية في حالة الرفع</h3>
+                <p>عندما تقع الكلمة المتبوعة في موقع رفع، يرتفع التابع وجوباً تماشياً مع قاعدة التوافق النحوي.</p>
+                <p>مثال: <em>العلمُ النافعُ ينير العقولَ</em>. (العلمُ) مبتدأ مرفوع، ولذلك جاء النعت (النافعُ) مرفوعاً بالضمة الظاهرة تَبَعاً له.</p>`,
+                facts: ["المتبوع المرفوع", "علامات الرفع", "التطابق الإعرابي", "الضمة الظاهرة", "الواو والألف"],
+                question: "في جملة 'نجحَ المهندسون المخلصون'، ما الحالة الإعرابية لكلمة 'المخلصون' ولماذا؟",
+                options: [
+                    "مرفوعة؛ لأنها تابع (نعت) للمتبوع المرفوع 'المهندسون'.",
+                    "منصوبة؛ لأنها مفعول به منصوب بالياء.",
+                    "مجرورة؛ لأنها مضاف إليه مجرور وعلامة جره الياء.",
+                    "مرفوعة؛ لأنها مبتدأ مؤخر والجملة قبلها خبر مقدم."
+                ],
+                correct: 0
+            },
+            3: {
+                id: 3, regionIndex: 0, topicLabel: "التوابع: حالة النصب",
+                title: "التوابع الإعرابية: النصب والتبعية",
+                tip: "المنصوبات مثل المفاعيل وأسماء إنّ تجعل التابع منصوباً بالفتحة أو بالعلامات الفرعية المناسبة.",
+                notes: `<h3>الدرس الثالث: التبعية في حالة النصب</h3>
+                <p>إذا كان المتبوع منصوباً، فإن التابع يكتسب حالة النصب فوراً تماشياً مع قاعدة التوافق النحوي الشامل.</p>
+                <p>مثال: <em>رأيتُ عصفوراً جميلاً</em>. (عصفوراً) مفعول به منصوب، و(جميلاً) نعت منصوب بالفتحة الظاهرة تَبَعاً له.</p>`,
+                facts: ["المتبوع المنصوب", "علامات النصب", "اسم إن المنصوب", "الفتحة الظاهرة", "الياء والكسرة"],
+                question: "أي الجمل التالية تعكس تطبيقاً صحيحاً للتبعية الإعرابية في حالة النصب؟",
+                options: [
+                    "قرأتُ كتاباً مفيدٌ في غرفتي.",
+                    "قرأتُ كتاباً مفيداً في غرفتي.",
+                    "قرأتُ كتابٌ مفيداً في غرفتي.",
+                    "قرأتُ كتابِ مفيدٌ في غرفتي."
+                ],
+                correct: 1
+            },
+            4: {
+                id: 4, regionIndex: 0, topicLabel: "التوابع: حالة الجر",
+                title: "التوابع الإعرابية: الجر والتبعية",
+                tip: "الجر يلحق بالأسماء فقط، وإذا جر المتبوع بحرف جر أو إضافة، يجر التابع مباشرة.",
+                notes: `<h3>الدرس الرابع: التبعية في حالة الجر</h3>
+                <p>الجر من خصائص الأسماء. إذا وقع المتبوع مجروراً، وجب جر التابع تَبَعاً له مباشرة.</p>
+                <p>مثال: <em>ذهبتُ إلى مدرسةٍ واسعةٍ</em>. (مدرسةٍ) اسم مجرور، و(واسعةٍ) نعت مجرور بالكسرة تَبَعاً له.</p>`,
+                facts: ["المتبوع المجرور", "حروف الجر", "الجر بالإضافة", "علامات الجر الفرعية", "الكسرة والياء"],
+                question: "حدد الكلمة التابعة المجرورة في جملة 'مررتُ بالمعلِّمِ المخلصِ في الفصلِ':",
+                options: [
+                    "بالعلمِ",
+                    "المخلصِ",
+                    "الفصلِ",
+                    "مررتُ"
+                ],
+                correct: 1
+            },
+            5: {
+                id: 5, regionIndex: 0, topicLabel: "ميثاق التوابع",
+                title: "تحدي زعيم القاعدة: ميثاق التوابع الشامل",
+                tip: "هذا هو الاختبار النهائي للقطاع الأول! عليك استخدام كل ما تعلمته عن التبعية في الرفع والنصب والجر لتتجاوز التحدي.",
+                notes: `<h3>بوابة الزعيم: ميثاق التوابع الشامل</h3>
+                <p>أيها الطيار النخبة، لقد وصلت إلى نهاية قطاع القاعدة الجوية الأول. أمامك بوابة الحماية الذكية لقاعدة البيانات.</p>
+                <p>عليك إثبات قدرتك على تمييز حركة التوابع المختلفة (الرفع، النصب، الجر) لتتمكن من فك التشفير وفتح المنطقة الصحراوية التالية.</p>`,
+                facts: ["التوابع الأربعة", "التوافق الإعرابي", "حركة التابع", "موقع المتبوع", "قواعد متقدمة"],
+                question: "تأمل الجملة التالية: 'إنَّ المعلمينَ المخلصينَ ينالون التقديرَ'. ما إعراب 'المخلصينَ'؟",
+                options: [
+                    "نعت منصوب وعلامة نصبه الياء لأنه جمع مذكر سالم تَبَعاً لاسم إنّ المنصوب.",
+                    "فاعل مرفوع وعلامة رفعه الواو لأنه جمع مذكر سالم.",
+                    "مبتدأ مؤخر منصوب بالياء لأنه جمع مذكر سالم.",
+                    "نعت مرفوع وعلامة رفعه الواو تَبَعاً لاسم إنّ المرفوع."
+                ],
+                correct: 0
+            },
+            6: {
+                id: 6, regionIndex: 1, topicLabel: "النعت الحقيقي",
+                title: "النعت الحقيقي وفائدته",
+                tip: "النعت (أو الصفة) هو تابع يوضح منعوته إذا كان معرفة، ويخصصه إذا كان نكرة.",
+                notes: `<h3>الدرس السادس: النعت الحقيقي</h3>
+                <p>مرحباً بك في المنطقة الصحراوية الشاسعة! هنا تكمن أسرار النعت.</p>
+                <p><strong>النعت الحقيقي:</strong> هو تابع يدل على صفة في منعوته (المتبوع) نفسه.</p>
+                <p>فائدته: <strong>التوضيح</strong> (إذا كان المنعوت معرفة مثل: <em>جاء الرجلُ العاقلُ</em>)، أو <strong>التخصيص</strong> (إذا كان المنعوت نكرة مثل: <em>رأيتُ رجلاً عاقلاً</em>).</p>`,
+                facts: ["تعريف النعت", "النعت والمنعوت", "التوضيح والمعرفة", "التخصيص والنكرة", "فائدة النعت"],
+                question: "ما فائدة النعت في جملة 'قطفتُ زهرةً حمراءَ'؟",
+                options: [
+                    "التوضيح؛ لأن المنعوت معرفة.",
+                    "التخصيص؛ لأن المنعوت نكرة.",
+                    "التعجب والمدح والثناء العام.",
+                    "التوكيد اللفظي لمنع حدوث التكرار."
+                ],
+                correct: 1
+            },
+            7: {
+                id: 7, regionIndex: 1, topicLabel: "مطابقة النعت: النوع",
+                title: "مطابقة النعت في التعريف والتنكير والتذكير",
+                tip: "يجب على النعت الحقيقي مطابقة منعوته في التذكير أو التأنيث، وفي التعريف أو التنكير تماماً.",
+                notes: `<h3>الدرس السابع: مطابقة النعت والتأنيث والتعريف</h3>
+                <p>لكي يكون النعت صحيحاً، يجب أن يتبع منعوته في أمرين هامين:</p>
+                <p>1. <strong>النوع:</strong> تذكير أو تأنيث (طالبٌ مجتهدٌ / طالبةٌ مجتهدةٌ).</p>
+                <p>2. <strong>التعيين:</strong> تعريف أو تنكير (الطالبُ المجتهدُ / طالبٌ مجتهدٌ).</p>`,
+                facts: ["التذكير والتأنيث", "التعريف والتنكير", "أل التعريف", "التنوين والصفة", "شروط المطابقة"],
+                question: "أي الجمل التالية تشتمل على خطأ في مطابقة النعت للمنعوت؟",
+                options: [
+                    "حضرَ المعلمُ النشيطُ إلى المدرسة.",
+                    "رأيتُ فتاةً مهذبةً في الحديقة.",
+                    "رأيتُ الفتاةُ مهذبةً في الحديقة.",
+                    "قرأتُ كتاباً مفيداً للامتحان."
+                ],
+                correct: 2
+            },
+            8: {
+                id: 8, regionIndex: 1, topicLabel: "مطابقة النعت: العدد",
+                title: "مطابقة النعت في العدد",
+                tip: "يطابق النعت منعوته في الإفراد والتثنية والجمع، إلا إذا كان المنعوت لغير العاقل فيجوز معاملته كمفرد مؤنث.",
+                notes: `<h3>الدرس الثامن: مطابقة النعت في العدد</h3>
+                <p>النعت يطابق منعوته في العدد: <strong>مفرد، مثنى، أو جمع</strong>.</p>
+                <p>مثال: <em>المعلمانِ المخلصانِ محبوبانِ</em>. (المخلصانِ) طابقت (المعلمانِ) في التثنية والرفع.</p>
+                <p>ملاحظة هامة: جمع غير العاقل يعامل معاملة المفردة المؤنثة، مثل: <em>الجبالُ العاليةُ</em>.</p>`,
+                facts: ["الإفراد والتثنية", "الجمع بنوعيه", "جمع غير العاقل", "المفرد المؤنث", "المثنى المرفوع بالألف"],
+                question: "ما النعت الصحيح لإكمال الفراغ في الجملة: 'كافأتُ الطالبتينِ ........'؟",
+                options: [
+                    "المجتهداتِ",
+                    "المجتهدتينِ",
+                    "المجتهدتانِ",
+                    "المجتهدِ"
+                ],
+                correct: 1
+            },
+            9: {
+                id: 9, regionIndex: 1, topicLabel: "النعت السببي",
+                title: "النعت السببي وفهمه",
+                tip: "النعت السببي هو ما يدل على صفة في اسم ظاهر متصل بالمنعوت يشتمل على ضمير يعود على المنعوت.",
+                notes: `<h3>الدرس التاسع: النعت السببي</h3>
+                <p>لقد تعمقت كثيراً في الصحراء، وها هو النعت السببي يظهر!</p>
+                <p><strong>النعت السببي:</strong> لا يصف المنعوت نفسه، بل يصف اسماً ظاهراً يأتي بعده ويكون متعلقاً بالمنعوت برابط ضمير.</p>
+                <p>مثال: <em>جاء الرجلُ الحسنُ خطُّهُ</em>. النعت هنا (الحسنُ) يصف (الخط) وليس (الرجل)، ولكن الخط متعلق بالرجل برابط الضمير (الهاء).</p>`,
+                facts: ["مفهوم السببي", "المطابقة فيما بعده", "التذكير والتأنيث", "رابط الضمير الهاء", "إلزام الإفراد"],
+                question: "في جملة 'رأيتُ البيوتَ الجميلةَ هندستُها'، ما نوع النعت وماذا يصف؟",
+                options: [
+                    "نعت حقيقي؛ يصف البيوت مباشرة.",
+                    "نعت سببي؛ يصف الهندسة المتعلقة بالبيوت.",
+                    "بدل مطابق؛ يصف صاحب البيوت.",
+                    "توكيد معنوي؛ يؤكد جمال هندسة البيوت."
+                ],
+                correct: 1
+            },
+            10: {
+                id: 10, regionIndex: 1, topicLabel: "إعصار النعت",
+                title: "تحدي زعيم الصحراء: إعصار النعت العظيم",
+                tip: "تحدي الزعيم الثاني! أظهر تمكنك التام من النعت الحقيقي والسببي، وشروط المطابقة الأربعة في العدد والتعيين والنوع والإعراب.",
+                notes: `<h3>بوابة الزعيم: إعصار النعت العظيم</h3>
+                <p>أيها الطيار، إعصار الصحراء يهدد طائرتك النحوية. فك رموز النعت والمطابقة لإسكات نظام الدفاع المتطور للزعيم الثاني.</p>
+                <p>احرص على مراعاة مطابقة الصفة للموصوف في الحالات الإعرابية والعلامات الأصلية والفرعية.</p>`,
+                facts: ["شروط المطابقة الأربعة", "النعت الحقيقي والمطابقة", "قوانين النعت السببي", "العلامات الفرعية والأصلية", "إتقان الإعراب"],
+                question: "اختر الجملة النحوية السليمة تماماً من بين الجمل التالية:",
+                options: [
+                    "مررتُ بوزراءَ مخلصون في أعمالهم.",
+                    "مررتُ بوزراءٍ مخلصينَ في أعمالهم.",
+                    "مررتُ بوزراءِ مخلصان في أعمالهم.",
+                    "مررتُ بوزراءَ مخلصات في أعمالهم."
+                ],
+                correct: 1
+            },
+            11: {
+                id: 11, regionIndex: 2, topicLabel: "التوكيد اللفظي",
+                title: "التوكيد اللفظي وتكرار الكلمات",
+                tip: "التوكيد اللفظي يكون بتكرار اللفظ نفسه، سواء أكان اسماً، أم فعلاً، أم حرفاً، أم جملة.",
+                notes: `<h3>الدرس الحادي عشر: التوكيد اللفظي</h3>
+                <p>أهلاً بك في قطاع المحيط الهادئ الأزرق! هنا سنتعلم أسلوب التوكيد.</p>
+                <p>التوكيد تابع يُذكر لإزالة الشك أو السهو من ذهن السامع.</p>
+                <p><strong>التوكيد اللفظي:</strong> هو الأسهل، ويتم عبر إعادة وتكرار الكلمة نفسها بالضبط لتثبيتها في الذهن.</p>
+                <p>مثال: <em>الحقُّ الحقُّ منتصرٌ</em>. الكلمة الثانية (الحقُّ) هي توكيد لفظي للأولى مرفوع بالضمة.</p>`,
+                facts: ["تعريف التوكيد", "تكرار الأسماء", "تكرار الأفعال والحروف", "تكرار الجمل الكلية", "إزالة الشك والسهو"],
+                question: "ما نوع التوكيد وإعراب الكلمة المكررة في: 'لا لا أقبلُ الظلمَ'؟",
+                options: [
+                    "توكيد لفظي؛ وهي حرف لا محل له من الإعراب يتبع الحرف الأول.",
+                    "توكيد معنوي؛ مجرور بالكسرة الظاهرة.",
+                    "بدل مطابق؛ منصوب بالفتحة الظاهرة.",
+                    "معطوف بالواو؛ مرفوع بالضمة."
+                ],
+                correct: 0
+            },
+            12: {
+                id: 12, regionIndex: 2, topicLabel: "التوكيد بالنفس والعين",
+                title: "التوكيد المعنوي بالنفس والعين",
+                tip: "التوكيد المعنوي يستخدم كلمات خاصة تتبع المؤكد في الإعراب ويجب أن تتصل بضمير يعود عليه.",
+                notes: `<h3>الدرس الثاني عشر: التوكيد بالنفس والعين</h3>
+                <p>النوع الثاني هو <strong>التوكيد المعنوي</strong>. لا نكرر الكلمة بل نستخدم ألفاظاً مخصصة.</p>
+                <p>أول هذه الألفاظ: <strong>(نفس)</strong> و<strong>(عين)</strong> لدفع احتمال السهو أو المجاز.</p>
+                <p>شرط أساسي: يجب أن يتصل بهما ضمير يطابق المؤكد (نفسه، عينها، أنفسهم).</p>
+                <p>مثال: <em>جاء المديرُ نفسُهُ</em>. (نفسُهُ) توكيد معنوي للمدير مرفوع بالضمة، والهاء مضاف إليه.</p>`,
+                facts: ["التوكيد بالنفس", "التوكيد بالعين", "شروط الضمير الرابط", "إعراب الضمير الهاء", "دفع احتمال المجاز"],
+                question: "في جملة 'شاهدتُ اللاعبَ عينَهُ في الملعب'، ما إعراب كلمة 'عينَهُ'؟",
+                options: [
+                    "مفعول به ثانٍ منصوب بالفتحة الظاهرة.",
+                    "توكيد معنوي منصوب وعلامة نصبه الفتحة الظاهرة، والهاء مضاف إليه.",
+                    "نعت منصوب وعلامة نصبه الفتحة الظاهرة.",
+                    "بدل اشتمال مجرور بالكسرة الظاهرة."
+                ],
+                correct: 1
+            },
+            13: {
+                id: 13, regionIndex: 2, topicLabel: "التوكيد بالعموم والمثنى",
+                title: "التوكيد المعنوي بكل وجميع وكلا وكلتا",
+                tip: "تستخدم (كل) و(جميع) لتوكيد الجمع، وتستخدم (كلا) و(كلتا) لتوكيد المثنى المذكر والمؤنث.",
+                notes: `<h3>الدرس الثالث عشر: التوكيد المعنوي بالعموم والمثنى</h3>
+                <p>لدينا أدوات أخرى للتوكيد المعنوي تفيد الشمول والعموم وهو: <strong>(كل)</strong> و<strong>(جميع)</strong>.</p>
+                <p>مثال: <em>قرأتُ الكتابَ كلَّهُ</em>. (كلَّهُ) توكيد منصوب.</p>
+                <p>أما للمثنى فنستخدم: <strong>(كلا)</strong> للمذكر و<strong>(كلتا)</strong> للمؤنث، وتعربان إعراب المثنى إذا اتصلتا بضمير.</p>
+                <p>مثال: <em>نجح الطالبان كلاهما</em>. (كلاهما) توكيد معنوي مرفوع بالألف لأنه ملحق بالمثنى.</p>`,
+                facts: ["التوكيد بكل وجميع", "التوكيد بكلا وكلتا", "الملحق بالمثنى بالألف والياء", "الاتصال بالضمير", "الشمول والإحاطة"],
+                question: "اختر الجملة التي تحتوي على توكيد معنوي صحيح للمثنى المؤنث المعبر عنه بـ 'كلتا':",
+                options: [
+                    "إنَّ الفتاتينِ كلتاهما مهذبتانِ.",
+                    "إنَّ الفتاتينِ كلتيهما مهذبتانِ.",
+                    "إنَّ الفتاتينِ كلتاهن مهذبتانِ.",
+                    "جاءت كلتا الفتاتينِ إلى المدرسةِ."
+                ],
+                correct: 1
+            },
+            14: {
+                id: 14, regionIndex: 3, topicLabel: "أركان العطف والواو والفاء",
+                title: "مفهوم العطف وحروف العطف (الواو، الفاء)",
+                tip: "العطف هو الربط بين كلمتين بواسطة حرف عطف، والواو تفيد مطلق الجمع، والفاء تفيد الترتيب والتعقيب والسرعة.",
+                notes: `<h3>الدرس الرابع عشر: أسلوب العطف</h3>
+                <p>أهلاً بك في مدينة التكنولوجيا المتطورة! هنا سنتعلم أسلوب العطف الشبكي.</p>
+                <p>يتكون أسلوب العطف من ثلاثة أركان:</p>
+                <p><strong>معطوف عليه</strong> + <strong>حرف عطف</strong> + <strong>معطوف</strong></p>
+                <p>المعطوف يتبع المعطوف عليه في حكمه الإعرابي.</p>
+                <p>حرف <strong>(الواو):</strong> يفيد المشاركة دون ترتيب (حضر محمد وعلي).</p>
+                <p>حرف <strong>(الفاء):</strong> يفيد الترتيب والتعقيب والسرعة (دخل المعلم فالتلاميذ).</p>`,
+                facts: ["المعطوف عليه", "المعطوف التابع", "الواو والجمع", "الفاء والترتيب الفوري", "التبعية الإعرابية للعطف"],
+                question: "في جملة 'وصل القطارُ فركبَ المسافرون'، ماذا أفاد حرف العطف 'الفاء'؟",
+                options: [
+                    "مطلق الجمع والاشتراك دون ترتيب زمني.",
+                    "الترتيب والتعقيب مع السرعة الفورية.",
+                    "الترتيب والتراخي مع وجود مهلة زمنية طويلة.",
+                    "الشك والتخيير والتردد بين أمرين."
+                ],
+                correct: 1
+            },
+            15: {
+                id: 15, regionIndex: 3, topicLabel: "العطف بثُمَّ وأَوْ",
+                title: "حروف العطف (ثم، أو) ودلالتها",
+                tip: "تفيد (ثم) الترتيب والتراخي (وجود مهلة زمنية)، بينما تفيد (أو) الشك أو التخيير والتقسيم.",
+                notes: `<h3>الدرس الخامس عشر: ثم وأو في العطف</h3>
+                <p>نتابع جولة حروف العطف في قنوات الشبكة التكنولوجية:</p>
+                <p>حرف <strong>(ثمَّ):</strong> يفيد الترتيب والتراخي (أي وجود مهلة وفترة زمنية بين الحدثين).</p>
+                <p>مثال: <em>زرعتُ القمحَ ثمَّ حصدتُهُ</em>. الحصاد يأخذ أشهراً بعد الزراعة، لذا استخدمنا ثم.</p>
+                <p>حرف <strong>(أو):</strong> يفيد التخيير (اختر هذا أو ذاك) أو الشك (لبثنا يوماً أو بعض يوم).</p>`,
+                facts: ["ثم والتراخي", "أو والشك", "التخيير والتقسيم", "المهلة الزمنية", "عطف الجمل والأفعال"],
+                question: "أي الجمل التالية توظف حرف العطف 'ثمَّ' توظيفاً منهجياً ولغوياً سليماً؟",
+                options: [
+                    "تزوجتُ هنداً ثمَّ أختها في نفس العقد.",
+                    "توضأتُ ثمَّ صليتُ العصر مباشرة.",
+                    "ولدتُ ثمَّ تخرجتُ من الجامعة بعد سنوات.",
+                    "دخلتُ المنزل ثمَّ خرجتُ في نفس الثانية."
+                ],
+                correct: 2
+            },
+            16: {
+                id: 16, regionIndex: 3, topicLabel: "حروف العطف المتقدمة",
+                title: "حروف العطف المتقدمة (بل، لا، لكن)",
+                tip: "تفيد (لا) إثبات الحكم لما قبلها ونفيه عما بعدها، وتفيد (بل) الإضراب، وتفيد (لكن) الاستدراك بعد نفي أو نهي.",
+                notes: `<h3>الدرس السادس عشر: بل، لا، لكن</h3>
+                <p>في أجهزة التحكم الدقيقة لمدينة التكنولوجيا، نستخدم حروف عطف متقدمة تغير مسار الحكم النحوي:</p>
+                <p>حرف <strong>(لا):</strong> تثبت الحكم لما قبلها وتنفيه عما بعدها (احترم الصادقَ لا الكاذبَ).</p>
+                <p>حرف <strong>(لكنْ):</strong> تفيد الاستدراك ويجب أن تسبق بنفي أو نهي (لا تصاحب الشريرَ لكن الصالحَ).</p>
+                <p>حرف <strong>(بل):</strong> تفيد الإضراب (العدول عن أمر والاهتمام بأمر جديد) (ما شربتُ ماءً بل عسيراً).</p>`,
+                facts: ["لا وإثبات ما قبلها", "لكن الاستدراكية", "بل والإضراب", "شروط إعمال لكن العاطفة", "الدقة المنطقية للعطف"],
+                question: "في جملة 'ما عرفتُ الغدرَ لكن الوفاءَ'، ما دور 'لكن' الإعرابي والمعنوي؟",
+                options: [
+                    "حرف عطف يفيد الاستدراك؛ جعل الوفاءَ تابعاً منصوباً للغدرِ.",
+                    "حرف ناسخ ينصب الوفاء ويرفع ما بعده.",
+                    "حرف جر يجر كلمة الوفاء وعلامة جره الفتحة.",
+                    "أداة استثناء تفيد إخراج الوفاء من دائرة المعرفة."
+                ],
+                correct: 0
+            },
+            17: {
+                id: 17, regionIndex: 4, topicLabel: "البدل المطابق",
+                title: "البدل المطابق (كل من كل) ومفتاحه النحوي",
+                tip: "البدل المطابق هو الذي يتطابق فيه البدل والمبدل منه في المعنى تماماً، مثل الاسم بعد اللقب أو الوظيفة.",
+                notes: `<h3>الدرس السابع عشر: البدل المطابق</h3>
+                <p>أهلاً بك في معابر جبال البدل الشاهقة! البدل هو التابع المقصود بالحكم بلا واسطة لفظية بينه وبين متبوعه.</p>
+                <p>النوع الأول: <strong>البدل المطابق (كل من كل):</strong> يتساوى البدل والمبدل منه تماماً في المعنى.</p>
+                <p>أشهر صوره: الاسم المعرف بال بعد اسم الإشارة (هذا الطالبُ)، والاسم بعد اللقب أو الوظيفة (الفاروقُ عمرُ / الطبيبُ أحمدُ).</p>
+                <p>مثال: <em>عدل الخليفةُ عمرُ</em>. (عمرُ) هو نفسه الخليفة، فيعرب بدلاً مطابقاً مرفوعاً بالضمة.</p>`,
+                facts: ["مفهوم البدل", "البدل المطابق", "اللقب والوظيفة", "الاسم المعرف بال الإشارة", "المبدل منه"],
+                question: "ما البدل المطابق وإعرابه في جملة 'إنَّ هذا القائدَ شجاعٌ'؟",
+                options: [
+                    "شجاعٌ؛ خبر إنّ مرفوع بالضمة الظاهرة.",
+                    "القائدَ؛ بدل مطابق منصوب وعلامة نصبه الفتحة الظاهرة تَبَعاً لاسم الإشارة.",
+                    "هذا؛ اسم إشارة مبني في محل رفع فاعل.",
+                    "القائدَ؛ نعت مرفوع وعلامة رفعه الضمة المقدرة."
+                ],
+                correct: 1
+            },
+            18: {
+                id: 18, regionIndex: 4, topicLabel: "بدل البعض من الكل",
+                title: "بدل البعض من الكل",
+                tip: "بدل البعض من الكل يكون فيه البدل جزءاً حقيقياً ومادياً ومحسوساً من المبدل منه، ويشترط فيه ضمير رابط.",
+                notes: `<h3>الدرس الثامن عشر: بدل البعض من الكل</h3>
+                <p>نتسلق قمة أخرى من قمم البدل الجبلية:</p>
+                <p><strong>بدل البعض من الكل:</strong> يكون البدل جزءاً حقيقياً مادياً وملموساً من المبدل منه.</p>
+                <p>مثال: <em>أكلتُ الرغيفَ ثلثَهُ</em>. الثلث هو جزء حقيقي ملموس من الرغيف يمكن عزله وقياسه.</p>
+                <p>شرط أساسي: يجب اتصال البدل بضمير يعود على المبدل منه ويطابقه (ثلثه، نصفها، معظمهم).</p>`,
+                facts: ["بدل البعض من الكل", "الجزء المادي الملموس", "الضمير الرابط المتصل", "الفرق عن البدل المطابق", "كلمات البعض والثلث"],
+                question: "حدد بدل البعض من الكل في جملة 'سقطَ المنزلُ سقفُهُ في العاصفةِ' وبين حركته:",
+                options: [
+                    "المنزلُ؛ فاعل مرفوع بالضمة الظاهرة.",
+                    "سقفُهُ؛ بدل مرفوع وعلامة رفعه الضمة الظاهرة والهاء مضاف إليه.",
+                    "العاصفةِ؛ اسم مجرور وعلامة جره الكسرة.",
+                    "سقطَ؛ فعل ماضٍ مبني على الفتح."
+                ],
+                correct: 1
+            },
+            19: {
+                id: 19, regionIndex: 4, topicLabel: "بدل الاشتمال",
+                title: "بدل الاشتمال والتمييز بين أقسام البدل",
+                tip: "بدل الاشتمال يكون فيه البدل شيئاً معنوياً يشتمل عليه المبدل منه وليس جزءاً مادياً ملموساً منه.",
+                notes: `<h3>الدرس التاسع عشر: بدل الاشتمال</h3>
+                <p>وصلنا لأعلى قمة في جبال البدل، حيث نكتشف المعنويات:</p>
+                <p><strong>بدل الاشتمال:</strong> يكون البدل مما يشتمل عليه المبدل منه من صفات أو أمور غير مادية (معنوية لا يمكن لمسها أو تجزئتها يدوياً).</p>
+                <p>مثال: <em>أعجبني الطالبُ أدبُهُ</em>. الأدب شيء معنوي يشتمل عليه الطالب ولا يمكن فصله كجزء مادي ملموس مثل اليد أو السقف.</p>
+                <p>يشترط فيه أيضاً ضمير رابط يطابق المبدل منه.</p>`,
+                facts: ["بدل الاشتمال المعنوي", "الرابط الضميري", "التمييز عن البعض من الكل", "المعاني غير الملموسة", "التبعية المطلقة للبدل"],
+                question: "ما الفرق الجوهري بين بدل البعض وبدل الاشتمال في النحو العربي؟",
+                options: [
+                    "بدل البعض مادي ومحسوس، بينما بدل الاشتمال معنوي وغير محسوس.",
+                    "بدل البعض لا يحتاج لضمير رابط عكس بدل الاشتمال.",
+                    "بدل البعض يأتي مجروراً دائماً، بينما بدل الاشتمال يأتي مرفوعاً فقط.",
+                    "لا يوجد أي فرق بينهما وهما مصطلحان لشيء واحد تماماً."
+                ],
+                correct: 0
+            },
+            20: {
+                id: 20, regionIndex: 5, topicLabel: "المعركة النهائية الشاملة",
+                title: "المواجهة النهائية واستعادة خوادم التوابع المركزية",
+                tip: "هذا هو الامتحان الكبير والمواجهة الكبرى! سيقوم الذكاء الاصطناعي المركزي بطرح أسئلة مركبة تجمع بين النعت، والتوكيد، والعطف، والبدل.",
+                notes: `<h3>المعركة النهائية: إنقاذ خوادم التوابع</h3>
+                <p>أيها الطيار القائد، لقد وصلت إلى المحطة الفضائية المركزية حيث عقل الذكاء الاصطناعي الأمني المضطرب.</p>
+                <p>لإتمام استعادة قاعدة البيانات اللغوية والحصول على 'وسام خبير التوابع الذهبي'، عليك الإجابة بدقة بالغة على الأسئلة الشاملة التي تميز بدقة بين الأنواع الأربعة للتوابع وعلاماتها الإعرابية في جمل غاية في التركيب والجمال النحوي العربي.</p>
+                <p>مستقبل لغتنا العربية الرقمي بين يديك الآن! أطلق كل طاقة تفكيرك النحوي!</p>`,
+                facts: ["حماية خوادم النحو", "النعت للتوضيح والوصف", "التوكيد المعنوي واللفظي للتقرير", "العطف للربط والتشريك", "البدل المقصود بالحكم"],
+                question: "تأمل الآية الكريمة: 'اهدنا الصراطَ المستقيمَ صراطَ الذين أنعمت عليهم'. ما إعراب 'المستقيمَ' و 'صراطَ' الثانية على التوالي؟",
+                options: [
+                    "المستقيمَ: توكيد لفظي منصوب، صراطَ: معطوف بالواو منصوب.",
+                    "المستقيمَ: نعت منصوب وعلامة نصبه الفتحة، صراطَ: بدل مطابق منصوب بالفتحة.",
+                    "المستقيمَ: بدل اشتمال منصوب، صراطَ: نعت منصوب بالفتحة.",
+                    "المستقيمَ: حال منصوبة، صراطَ: مفعول به ثانٍ منصوب بالفتحة."
+                ],
+                correct: 1
+            }
+        };
+
+        /* ================= STATE MANAGEMENT ================= */
+        let state = {
+            pilotName: '',
+            selectedModel: 'f22',
+            selectedColor: '#475569',
+            selectedColorName: 'grey',
+
+            currentLevel: 1,
+            score: 0,
+            lives: 5,
+            completedLevels: [],
+            activeScreen: 'welcome',
+            currentRegionIndex: 0,
+            fragmentsCollected: 0,
+            screenHistory: [],
+            isPaused: false,
+            
+            // Jet dynamic physics
+            jetTargetX: 0,
+            jetTargetY: 0,
+            jetCurrentX: 0,
+            jetCurrentY: 0,
+            jetRollZ: 0,
+            jetPitchX: 0,
+            
+            // Object Pools
+            gates3D: [],        // Standard 5 grammar crates
+            glitches3D: [],     // Enemies (Rocks or Jets depending on level)
+            bullets: [],        // Laser beams
+            terrainSegments: [],
+            cloudSegments: []
+        };
+
+        const RANKS = [
+            { limit: 0, name: "طيار مبتدئ (Cadet)" },
+            { limit: 300, name: "طيار متميز (Junior)" },
+            { limit: 800, name: "طيار متقدم (Advanced)" },
+            { limit: 1500, name: "طيار نخبة (Elite)" },
+            { limit: 2500, name: "قائد طيران لغوي (Commander)" },
+            { limit: 3500, name: "خبير التوابع الأكبر (Master)" }
+        ];
+
+        /* ================= NAVIGATION AND HISTORY CONTROL ================= */
+        function switchScreen(screenId) {
+            playSound('click');
+            
+            if (state.activeScreen !== screenId) {
+                state.screenHistory.push(state.activeScreen);
+            }
+
+            const screens = ['welcome', 'map', 'levels', 'exploration', 'notebook-briefing', 'quiz', 'success', 'failed', 'game-complete'];
+            screens.forEach(s => {
+                const el = document.getElementById(`screen-${s}`);
+                if (el) el.classList.add('hidden');
+            });
+
+            const activeEl = document.getElementById(`screen-${screenId}`);
+            if (activeEl) {
+                activeEl.classList.remove('hidden');
+                if (screenId === 'map' || screenId === 'levels') {
+                    activeEl.classList.add('flex');
+                }
+            }
+            state.activeScreen = screenId;
+
+            const homeBtn = document.getElementById('hud-home-btn');
+            const backBtn = document.getElementById('hud-back-btn');
+            const pauseBtn = document.getElementById('hud-pause-btn');
+
+            if (screenId === 'welcome') {
+                homeBtn.classList.add('hidden');
+                backBtn.classList.add('hidden');
+                pauseBtn.classList.add('hidden');
+            } else {
+                homeBtn.classList.remove('hidden');
+                backBtn.classList.remove('hidden');
+                if (screenId === 'exploration') {
+                    pauseBtn.classList.remove('hidden');
+                } else {
+                    pauseBtn.classList.add('hidden');
+                }
+            }
+
+            if (screenId === 'exploration') {
+                init3DExplorationGame();
+                startJetEngineSound();
+                state.isPaused = false;
+                document.getElementById('paused-overlay').classList.add('hidden');
+            } else {
+                stop3DLoop();
+                stopJetEngineSound();
+            }
+        }
+
+        function handleNavigationBack() {
+            if (state.screenHistory.length > 0) {
+                const prevScreen = state.screenHistory.pop();
+                if (prevScreen === state.activeScreen) {
+                    handleNavigationBack();
+                    return;
+                }
+                switchScreen(prevScreen);
+                state.screenHistory.pop(); 
+            } else {
+                switchScreen('map');
+            }
+        }
+
+        function togglePauseGame() {
+            if (state.activeScreen !== 'exploration') return;
+            state.isPaused = !state.isPaused;
+            const pauseBtn = document.getElementById('hud-pause-btn');
+            const pausedOverlay = document.getElementById('paused-overlay');
+
+            if (state.isPaused) {
+                pauseBtn.innerText = "▶️ استئناف";
+                pausedOverlay.classList.remove('hidden');
+                stopJetEngineSound();
+                addTerminalLog("⏸️ تم إيقاف محاكاة الطيران مؤقتاً.");
+            } else {
+                pauseBtn.innerText = "⏸️ إيقاف مؤقت";
+                pausedOverlay.classList.add('hidden');
+                startJetEngineSound();
+                addTerminalLog("▶️ تم استئناف محاكاة الطيران والأنظمة الجوية.");
+            }
+        }
+
+        function backToMap() {
+            updateHUD();
+            switchScreen('map');
+        }
+
+        /* ================= PILOT REGISTRATION & HANGAR SELECTION ================= */
+        function selectJetModel(modelId) {
+            playSound('click');
+            state.selectedModel = modelId;
+            
+            document.getElementById('btn-model-f22').className = "border border-slate-850 bg-slate-950 text-slate-400 p-2 rounded-lg text-[10px] font-black transition-all";
+            document.getElementById('btn-model-f35').className = "border border-slate-850 bg-slate-950 text-slate-400 p-2 rounded-lg text-[10px] font-black transition-all";
+            document.getElementById('btn-model-su57').className = "border border-slate-850 bg-slate-950 text-slate-400 p-2 rounded-lg text-[10px] font-black transition-all";
+
+            const activeBtn = document.getElementById(`btn-model-${modelId}`);
+            if (activeBtn) {
+                activeBtn.className = "border-2 border-cyan-500 bg-cyan-950/40 text-cyan-300 p-2 rounded-lg text-[10px] font-black transition-all shadow-[0_0_15px_rgba(6,182,212,0.3)]";
+            }
+            validateHangarForm();
+        }
+
+        function selectJetColor(colorHex, colorName) {
+            playSound('click');
+            state.selectedColor = colorHex;
+            state.selectedColorName = colorName;
+
+            const colors = ['grey', 'blue', 'camo', 'crimson'];
+            colors.forEach(c => {
+                const el = document.getElementById(`color-${c}`);
+                if (el) el.classList.replace('border-white', 'border-slate-800');
+            });
+
+            const activeColorEl = document.getElementById(`color-${colorName}`);
+            if (activeColorEl) {
+                activeColorEl.classList.replace('border-slate-800', 'border-white');
+            }
+            validateHangarForm();
+        }
+
+        function validateHangarForm() {
+            const nameInput = document.getElementById('pilot-name-input');
+            const confirmBtn = document.getElementById('btn-hangar-confirm');
+            if (!nameInput || !confirmBtn) return;
+
+            const nameVal = nameInput.value.trim();
+            if (nameVal.length > 0) {
+                confirmBtn.disabled = false;
+                confirmBtn.className = "w-full bg-gradient-to-l from-cyan-500 to-emerald-600 hover:from-cyan-400 hover:to-emerald-500 text-slate-950 font-black py-3 rounded-xl shadow-lg transition-all transform hover:-translate-y-0.5 active:translate-y-0 text-base cursor-pointer glow-cyan";
+                confirmBtn.innerText = "تأكيد وتجهيز المقاتلة والانطلاق 🛫";
+            } else {
+                confirmBtn.disabled = true;
+                confirmBtn.className = "w-full bg-slate-800 border border-slate-700 text-slate-500 font-black py-3 rounded-xl transition-all text-base cursor-not-allowed";
+                confirmBtn.innerText = "يرجى كتابة اسمك العسكري أولاً لتجهيز المقاتلة 🛫";
+            }
+        }
+
+        function confirmHangarAndLaunch() {
+            const nameInput = document.getElementById('pilot-name-input');
+            if (!nameInput) return;
+
+            const nameVal = nameInput.value.trim();
+            if (nameVal.length === 0) return;
+
+            playSound('correct');
+            startBGM(); // Start synthetic soundtrack on first confirmation
+            state.pilotName = nameVal;
+            document.getElementById('hud-pilot-name').innerText = nameVal;
+
+            addTerminalLog(`تم تسجيل الطيار النخبة [${nameVal}] بنجاح.`);
+            addTerminalLog(`تم تسليح وتلوين المقاتلة طراز ${state.selectedModel.toUpperCase()} باللون ${state.selectedColorName.toUpperCase()}.`);
+
+            switchScreen('map');
+            updateHUD();
+        }
+
+        /* ================= HUD AND PROGRESS TELEMETRY UPDATES ================= */
+        function updateHUD() {
+            const hudScore = document.getElementById('hud-score');
+            if (hudScore) hudScore.innerText = String(state.score).padStart(4, '0');
+
+            const hudLives = document.getElementById('hud-lives');
+            if (hudLives) {
+                let hearts = '';
+                for (let i = 0; i < 5; i++) {
+                    hearts += i < state.lives ? '❤️' : '🖤';
+                }
+                hudLives.innerText = hearts;
+            }
+
+            const hudLvl = document.getElementById('hud-level-num');
+            if (hudLvl) {
+                hudLvl.innerText = `${String(state.currentLevel).padStart(2, '0')} / 20`;
+            }
+
+            const hudRank = document.getElementById('hud-rank');
+            if (hudRank) {
+                let activeRank = RANKS[0].name;
+                for (let i = RANKS.length - 1; i >= 0; i--) {
+                    if (state.score >= RANKS[i].limit) {
+                        activeRank = RANKS[i].name;
+                        break;
+                    }
+                }
+                hudRank.innerText = activeRank;
+            }
+
+            const progressPct = Math.round((state.completedLevels.length / 20) * 100);
+            const mapProgress = document.getElementById('map-progress');
+            if (mapProgress) mapProgress.innerText = `${progressPct}%`;
+
+            updateRegionProgressBars();
+            updateAchievementsDisplay();
+        }
+
+        function updateRegionProgressBars() {
+            const regionsInfo = [
+                { start: 1, end: 5 },
+                { start: 6, end: 10 },
+                { start: 11, end: 13 },
+                { start: 14, end: 16 },
+                { start: 17, end: 19 },
+                { start: 20, end: 20 }
+            ];
+
+            regionsInfo.forEach((r, idx) => {
+                let completedCount = 0;
+                for (let lvl = r.start; lvl <= r.end; lvl++) {
+                    if (state.completedLevels.includes(lvl)) {
+                        completedCount++;
+                    }
+                }
+                const totalLevels = (r.end - r.start) + 1;
+                const pct = Math.round((completedCount / totalLevels) * 100);
+                
+                const progressEl = document.getElementById(`region-progress-${idx}`);
+                if (progressEl) {
+                    progressEl.style.width = `${pct}%`;
+                }
+
+                const rCard = document.getElementById(`region-${idx}`);
+                if (rCard) {
+                    if (pct === 100) {
+                        rCard.classList.remove('border-slate-800');
+                        rCard.classList.add('border-emerald-500/50', 'bg-emerald-950/10');
+                    } else {
+                        rCard.classList.remove('border-emerald-500/50', 'bg-emerald-950/10');
+                        rCard.classList.add('border-slate-800');
+                    }
+                }
+            });
+        }
+
+        function updateAchievementsDisplay() {
+            const regionsInfo = [
+                { start: 1, end: 5 },
+                { start: 6, end: 10 },
+                { start: 11, end: 13 },
+                { start: 14, end: 16 },
+                { start: 17, end: 19 },
+                { start: 20, end: 20 }
+            ];
+
+            regionsInfo.forEach((r, idx) => {
+                let regionCompleted = true;
+                for (let lvl = r.start; lvl <= r.end; lvl++) {
+                    if (!state.completedLevels.includes(lvl)) {
+                        regionCompleted = false;
+                        break;
+                    }
+                }
+
+                const badgeEl = document.getElementById(`badge-${idx}`);
+                if (badgeEl) {
+                    if (regionCompleted) {
+                        badgeEl.classList.remove('opacity-30', 'grayscale');
+                        badgeEl.classList.add('opacity-100', 'glow-green', 'border-emerald-500/40', 'bg-emerald-950/30');
+                    } else {
+                        badgeEl.classList.add('opacity-30', 'grayscale');
+                        badgeEl.classList.remove('opacity-100', 'glow-green', 'border-emerald-500/40', 'bg-emerald-950/30');
+                    }
+                }
+            });
+        }
+
+        function addTerminalLog(message) {
+            const terminal = document.getElementById('terminal-logs');
+            if (terminal) {
+                const item = document.createElement('div');
+                item.innerHTML = `&gt; ${message}`;
+                terminal.appendChild(item);
+                terminal.scrollTop = terminal.scrollHeight;
+            }
+        }
+
+        /* ================= REGION & LEVEL GRID GENERATION ================= */
+        function showRegionLevels(startLvl, endLvl, regionName) {
+            playSound('click');
+            const titleEl = document.getElementById('selected-region-title');
+            if (titleEl) titleEl.innerText = `${regionName} - قطاع المهام الجوية`;
+
+            const grid = document.getElementById('levels-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            for (let lvl = startLvl; lvl <= endLvl; lvl++) {
+                const levelData = LEVELS[lvl];
+                if (!levelData) continue;
+
+                const isCompleted = state.completedLevels.includes(lvl);
+                const isUnlocked = lvl === 1 || state.completedLevels.includes(lvl - 1) || isCompleted;
+
+                const card = document.createElement('div');
+                card.className = `border p-3.5 rounded-xl flex flex-col justify-between transition-all duration-300 ${
+                    isCompleted 
+                    ? 'border-emerald-500/45 bg-emerald-950/20 shadow-[0_0_12px_rgba(16,185,129,0.2)]' 
+                    : isUnlocked 
+                    ? 'border-slate-800 bg-slate-900/60 hover:border-cyan-500/45 shadow-sm' 
+                    : 'border-slate-900 bg-slate-950/60 opacity-50 cursor-not-allowed'
+                }`;
+
+                let levelTag = `<span class="text-[8px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">مغلق</span>`;
+                if (isCompleted) {
+                    levelTag = `<span class="text-[8px] font-bold px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300">مكتمل ✓</span>`;
+                } else if (isUnlocked) {
+                    levelTag = `<span class="text-[8px] font-bold px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300">متاح</span>`;
+                }
+
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[10px] text-cyan-400 font-mono font-bold">المهمة ${String(lvl).padStart(2, '0')}</span>
+                            ${levelTag}
+                        </div>
+                        <h4 class="font-extrabold text-xs text-slate-100">${levelData.title}</h4>
+                        <p class="text-[10px] text-slate-400 mt-1 line-clamp-2">${levelData.tip}</p>
+                    </div>
+                    <div class="mt-3 pt-2.5 border-t border-slate-950">
+                        ${isUnlocked 
+                            ? `<button onclick="launchLevel(${lvl})" class="w-full text-center bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black py-1.5 rounded-lg text-[10px] transition-colors shadow-lg">
+                                ${isCompleted ? 'إعادة الإقلاع والممارسة' : 'إطلاق مهمة الاستعادة 🚀'}
+                               </button>`
+                            : `<button disabled class="w-full text-center bg-slate-900 text-slate-600 py-1.5 rounded-lg text-[10px] font-bold cursor-not-allowed">
+                                غير متاح مؤقتاً
+                               </button>`
+                        }
+                    </div>
+                `;
+                grid.appendChild(card);
+            }
+
+            switchScreen('levels');
+        }
+
+        function launchLevel(levelId) {
+            state.currentLevel = levelId;
+            const levelData = LEVELS[levelId];
+            if (!levelData) return;
+
+            addTerminalLog(`تمت تهيئة محاكاة طيران تكتيكية ثلاثية الأبعاد 3D للمستوى ${levelId}: ${levelData.title}`);
+            playSound('correct');
+
+            const advisorText = document.getElementById('co-pilot-text');
+            if (advisorText) {
+                advisorText.innerHTML = `نحن نحلق الآن في القطاع الجغرافي النشط لـ <strong>${levelData.title}</strong>. تجنب دوريات طائرات العدو النفاثة واجمع 5 صناديق معطيات!`;
+            }
+
+            document.getElementById('exploration-level-tag').innerText = `المهمة ${String(levelId).padStart(2, '0')}`;
+            document.getElementById('exploration-level-title').innerText = levelData.title;
+
+            switchScreen('exploration');
+            updateHUD();
+        }
+
+        /* ================= REAL EARTH THREE.JS 3D ENGINE ================= */
+        let threeScene, threeCamera, threeRenderer, animationFrame3DId;
+        let jetMesh, engineFireMesh;
+        const keys3D = {};
+
+        // Automatic continuous laser firing timers
+        let lastFireTime = 0;
+        const fireCooldown = 280; // ms
+
+        const REGION_THEMES = [
+            { sky: 0xa5f3fc, terrainColor: 0x15803d, mist: 0xbae6fd, groundRoughness: 0.8 }, // Level 1-5 Base
+            { sky: 0xfef08a, terrainColor: 0xd97706, mist: 0xfef08a, groundRoughness: 0.9 }, // Level 6-10 Desert
+            { sky: 0x93c5fd, terrainColor: 0x1d4ed8, mist: 0x60a5fa, groundRoughness: 0.3 }, // Level 11-13 Ocean
+            { sky: 0x0f172a, terrainColor: 0x1e293b, mist: 0x0f172a, groundRoughness: 0.5 }, // Level 14-16 Tech City
+            { sky: 0xe2e8f0, terrainColor: 0x64748b, mist: 0xcbd5e1, groundRoughness: 0.9 }, // Level 17-19 Snowy Mountains
+            { sky: 0x020617, terrainColor: 0x1e3a8a, mist: 0x020617, groundRoughness: 0.1 }  // Level 20 Orbit/Space
+        ];
+
+        // Creates a floating 3D text label for Arabic grammar categories
+        function createCrateLabel(text) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.fillRect(0, 0, 256, 64);
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(0, 0, 256, 64);
+            
+            ctx.font = 'bold 20px Tajawal, sans-serif';
+            ctx.fillStyle = '#10b981';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 32);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+            const sprite = new THREE.Sprite(material);
+            sprite.scale.set(7, 1.75, 1);
+            return sprite;
+        }
+
+        function buildCustomStealthJet() {
+            const modelGroup = new THREE.Group();
+
+            const primaryMat = new THREE.MeshStandardMaterial({
+                color: state.selectedColor,
+                metalness: 0.85,
+                roughness: 0.18,
+                side: THREE.DoubleSide
+            });
+
+            const trimMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                metalness: 0.9,
+                roughness: 0.1,
+                side: THREE.DoubleSide
+            });
+
+            const canopyMat = new THREE.MeshStandardMaterial({
+                color: 0xffd700,
+                metalness: 0.95,
+                roughness: 0.05,
+                transparent: true,
+                opacity: 0.55
+            });
+
+            let fuseLen = 6.2;
+            let fuseRadius = 0.7;
+            if (state.selectedModel === 'f35') {
+                fuseLen = 5.8;
+                fuseRadius = 0.85;
+            } else if (state.selectedModel === 'su57') {
+                fuseLen = 6.8;
+                fuseRadius = 0.6;
+            }
+
+            const bodyGeo = new THREE.CylinderGeometry(fuseRadius, fuseRadius * 0.6, fuseLen, 8);
+            bodyGeo.scale(1.4, 0.7, 1);
+            bodyGeo.rotateX(Math.PI / 2);
+            const bodyMesh = new THREE.Mesh(bodyGeo, primaryMat);
+            modelGroup.add(bodyMesh);
+
+            const noseGeo = new THREE.ConeGeometry(fuseRadius, 2.5, 8);
+            noseGeo.scale(1.4, 0.7, 1);
+            noseGeo.rotateX(Math.PI / 2);
+            const noseMesh = new THREE.Mesh(noseGeo, primaryMat);
+            noseMesh.position.set(0, 0, -fuseLen/2 - 1.25);
+            modelGroup.add(noseMesh);
+
+            const canopyGeo = new THREE.SphereGeometry(fuseRadius * 0.7, 16, 16);
+            canopyGeo.scale(1, 0.7, 2.4);
+            const canopyMesh = new THREE.Mesh(canopyGeo, canopyMat);
+            canopyMesh.position.set(0, 0.45, -1.2);
+            modelGroup.add(canopyMesh);
+
+            let wingSpan = 4.8;
+            if (state.selectedModel === 'su57') wingSpan = 5.4;
+            else if (state.selectedModel === 'f35') wingSpan = 4.2;
+
+            const lWingGeo = new THREE.BoxGeometry(wingSpan, 0.18, 1.8);
+            const lWingMesh = new THREE.Mesh(lWingGeo, primaryMat);
+            lWingMesh.position.set(-wingSpan/2 - 0.4, -0.05, 0.5);
+            lWingMesh.rotation.y = 0.2;
+            modelGroup.add(lWingMesh);
+
+            const rWingGeo = new THREE.BoxGeometry(wingSpan, 0.18, 1.8);
+            const rWingMesh = new THREE.Mesh(rWingGeo, primaryMat);
+            rWingMesh.position.set(wingSpan/2 + 0.4, -0.05, 0.5);
+            rWingMesh.rotation.y = -0.2;
+            modelGroup.add(rWingMesh);
+
+            const finGeo = new THREE.BoxGeometry(0.12, 1.6, 1.2);
+            const lFin = new THREE.Mesh(finGeo, primaryMat);
+            lFin.position.set(-0.8, 1.0, 2.2);
+            lFin.rotation.z = -0.3;
+            modelGroup.add(lFin);
+
+            const rFin = new THREE.Mesh(finGeo, primaryMat);
+            rFin.position.set(0.8, 1.0, 2.2);
+            rFin.rotation.z = 0.3;
+            modelGroup.add(rFin);
+
+            const leftNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, 0.6, 12), trimMat);
+            leftNozzle.position.set(-0.35, -0.05, fuseLen/2);
+            leftNozzle.rotation.x = Math.PI/2;
+            modelGroup.add(leftNozzle);
+
+            const rightNozzle = leftNozzle.clone();
+            rightNozzle.position.x = 0.35;
+            modelGroup.add(rightNozzle);
+
+            const flameGeo = new THREE.ConeGeometry(0.28, 2.2, 8);
+            flameGeo.rotateX(-Math.PI / 2);
+            const flameMat = new THREE.MeshBasicMaterial({ 
+                color: 0x00d2ff,
+                transparent: true,
+                opacity: 0.85
+            });
+
+            const leftFlame = new THREE.Mesh(flameGeo, flameMat);
+            leftFlame.position.set(-0.35, -0.05, fuseLen/2 + 1.1);
+            modelGroup.add(leftFlame);
+
+            const rightFlame = leftFlame.clone();
+            rightFlame.position.x = 0.35;
+            modelGroup.add(rightFlame);
+
+            engineFireMesh = new THREE.Group();
+            engineFireMesh.add(leftFlame);
+            engineFireMesh.add(rightFlame);
+            modelGroup.add(engineFireMesh);
+
+            return modelGroup;
+        }
+
+        function init3DExplorationGame() {
+            const wrapper = document.getElementById('threejs-canvas-wrapper');
+            if (!wrapper) return;
+
+            wrapper.innerHTML = '';
+            stop3DLoop();
+
+            const width = wrapper.clientWidth;
+            const height = wrapper.clientHeight || 400;
+
+            threeScene = new THREE.Scene();
+            const levelData = LEVELS[state.currentLevel];
+            const theme = REGION_THEMES[levelData.regionIndex] || REGION_THEMES[0];
+
+            threeScene.background = new THREE.Color(theme.sky);
+            threeScene.fog = new THREE.FogExp2(theme.mist, 0.005);
+
+            threeCamera = new THREE.PerspectiveCamera(55, width / height, 0.5, 1200);
+            threeCamera.position.set(0, 4, 18);
+
+            threeRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            threeRenderer.setSize(width, height);
+            threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            threeRenderer.shadowMap.enabled = true;
+            wrapper.appendChild(threeRenderer.domElement);
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+            threeScene.add(ambient);
+
+            const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.2);
+            sunLight.position.set(40, 100, 20);
+            threeScene.add(sunLight);
+
+            // Terrain Generation
+            state.terrainSegments = [];
+            const terrainWidth = 400;
+            const terrainLength = 200;
+            const segmentsX = 35;
+            const segmentsY = 25;
+
+            for (let chunkIdx = 0; chunkIdx < 3; chunkIdx++) {
+                const terrainGeo = new THREE.PlaneGeometry(terrainWidth, terrainLength, segmentsX, segmentsY);
+                const posAttr = terrainGeo.attributes.position;
+                for (let i = 0; i < posAttr.count; i++) {
+                    const x = posAttr.getX(i);
+                    const y = posAttr.getY(i);
+                    let elevation = 0;
+                    if (levelData.regionIndex === 2) {
+                        elevation = Math.sin(x * 0.1) * Math.cos(y * 0.1) * 0.8;
+                    } else if (levelData.regionIndex === 4) {
+                        elevation = Math.sin(x * 0.03) * Math.cos(y * 0.03) * 16 + Math.cos(x * 0.01) * 8;
+                    } else {
+                        elevation = Math.sin(x * 0.04) * Math.cos(y * 0.04) * 6 + Math.sin(x * 0.01) * 4;
+                    }
+                    posAttr.setZ(i, elevation);
+                }
+
+                terrainGeo.computeVertexNormals();
+                terrainGeo.rotateX(-Math.PI / 2);
+
+                const terrainMat = new THREE.MeshStandardMaterial({
+                    color: theme.terrainColor,
+                    roughness: theme.groundRoughness,
+                    metalness: 0.1,
+                    flatShading: true
+                });
+
+                const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+                terrainMesh.position.set(0, -7, -chunkIdx * terrainLength);
+                threeScene.add(terrainMesh);
+                state.terrainSegments.push(terrainMesh);
+            }
+
+            // Volumetric clouds
+            state.cloudSegments = [];
+            const cloudGeo = new THREE.SphereGeometry(4, 7, 7);
+            const cloudMat = new THREE.MeshLambertMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.75
+            });
+
+            for (let i = 0; i < 15; i++) {
+                const cloudGroup = new THREE.Group();
+                const spheresCount = 3 + Math.floor(Math.random() * 4);
+                for (let s = 0; s < spheresCount; s++) {
+                    const m = new THREE.Mesh(cloudGeo, cloudMat);
+                    m.scale.set(1 + Math.random(), 0.6 + Math.random()*0.4, 1 + Math.random());
+                    m.position.set(
+                        (Math.random() - 0.5) * 6,
+                        (Math.random() - 0.5) * 2,
+                        (Math.random() - 0.5) * 4
+                    );
+                    cloudGroup.add(m);
+                }
+                cloudGroup.position.set(
+                    (Math.random() - 0.5) * 160,
+                    12 + Math.random() * 15,
+                    -Math.random() * 400
+                );
+                threeScene.add(cloudGroup);
+                state.cloudSegments.push(cloudGroup);
+            }
+
+            // Build player jet mesh
+            jetMesh = buildCustomStealthJet();
+            threeScene.add(jetMesh);
+
+            // SPAWN 5 INFO CRATES with dynamic level-based Arabic text
+            state.gates3D = [];
+            const boxGeo = new THREE.BoxGeometry(2.2, 2.2, 2.2);
+            const boxMat = new THREE.MeshStandardMaterial({
+                color: 0x10b981,
+                roughness: 0.1,
+                metalness: 0.8,
+                emissive: 0x064e3b
+            });
+
+            const dynamicTopic = levelData.topicLabel || "التوابع";
+
+            for (let i = 0; i < 5; i++) {
+                const crateHolder = new THREE.Group();
+                
+                // Add physical crate
+                const mesh = new THREE.Mesh(boxGeo, boxMat);
+                mesh.name = "datacrate";
+                crateHolder.add(mesh);
+
+                // Add text label sprite above crate
+                const labelSprite = createCrateLabel(`${dynamicTopic} [${i+1}]`);
+                labelSprite.position.set(0, 2.6, 0);
+                crateHolder.add(labelSprite);
+
+                crateHolder.position.set(
+                    (Math.random() - 0.5) * 32,
+                    1 + (Math.random() * 6),
+                    -60 - (i * 70)
+                );
+
+                threeScene.add(crateHolder);
+                state.gates3D.push({
+                    mesh: crateHolder,
+                    collected: false,
+                    text: levelData.facts[i] || `${dynamicTopic}: قاعدة جوية ${i+1}`
+                });
+            }
+
+            // SPAWN LEVEL-BASED ENEMY ENCOUNTERS
+            state.glitches3D = [];
+            state.bullets = [];
+
+            const isLevel1_5 = (state.currentLevel >= 1 && state.currentLevel <= 5);
+            const isLevel6_10 = (state.currentLevel >= 6 && state.currentLevel <= 10);
+            const isLevel11_15 = (state.currentLevel >= 11 && state.currentLevel <= 15);
+            const isLevel16_20 = (state.currentLevel >= 16 && state.currentLevel <= 20);
+
+            let obstacleMat = new THREE.MeshStandardMaterial({
+                color: 0x991b1b,
+                metalness: 0.9,
+                roughness: 0.2,
+                emissive: 0x450a0a
+            });
+
+            // Level 1-5: Asteroid Rocks (Batu) only
+            if (isLevel1_5) {
+                const rockGeo = new THREE.DodecahedronGeometry(1.6, 1);
+                const rockMat = new THREE.MeshStandardMaterial({
+                    color: 0x451a03, // Dark rock brown
+                    roughness: 0.95,
+                    metalness: 0.1,
+                    flatShading: true
+                });
+
+                for (let i = 0; i < 8; i++) {
+                    const rock = new THREE.Mesh(rockGeo, rockMat);
+                    rock.userData = { type: 'rock', spinSpeed: 0.01 + Math.random()*0.02 };
+                    rock.position.set(
+                        (Math.random() - 0.5) * 35,
+                        Math.random() * 8,
+                        -40 - (Math.random() * 220)
+                    );
+                    threeScene.add(rock);
+                    state.glitches3D.push(rock);
+                }
+            }
+            // Level 6-10: Static jets
+            else if (isLevel6_10) {
+                for (let i = 0; i < 8; i++) {
+                    const enemyGroup = buildEnemyJetModel(obstacleMat);
+                    enemyGroup.userData = { type: 'static_jet' };
+                    enemyGroup.position.set(
+                        (Math.random() - 0.5) * 35,
+                        Math.random() * 8,
+                        -40 - (Math.random() * 220)
+                    );
+                    threeScene.add(enemyGroup);
+                    state.glitches3D.push(enemyGroup);
+                }
+            }
+            // Level 11-15: Moving Left/Right jets
+            else if (isLevel11_15) {
+                for (let i = 0; i < 8; i++) {
+                    const enemyGroup = buildEnemyJetModel(obstacleMat);
+                    enemyGroup.userData = { type: 'moving_jet', driftOffset: Math.random() * 10 };
+                    enemyGroup.position.set(
+                        (Math.random() - 0.5) * 35,
+                        Math.random() * 8,
+                        -40 - (Math.random() * 220)
+                    );
+                    threeScene.add(enemyGroup);
+                    state.glitches3D.push(enemyGroup);
+                }
+            }
+            // Level 16-20: Mixed (Batu, Moving Jets, and Carrier launching Drones)
+            else if (isLevel16_20) {
+                // 1. Spawning Rocks
+                const rockGeo = new THREE.DodecahedronGeometry(1.5, 1);
+                const rockMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.95, flatShading: true });
+                for (let i = 0; i < 4; i++) {
+                    const rock = new THREE.Mesh(rockGeo, rockMat);
+                    rock.userData = { type: 'rock', spinSpeed: 0.02 };
+                    rock.position.set((Math.random() - 0.5) * 35, Math.random() * 8, -40 - (Math.random() * 220));
+                    threeScene.add(rock);
+                    state.glitches3D.push(rock);
+                }
+
+                // 2. Spawning Moving Jets
+                for (let i = 0; i < 4; i++) {
+                    const enemyGroup = buildEnemyJetModel(obstacleMat);
+                    enemyGroup.userData = { type: 'moving_jet', driftOffset: Math.random() * 10 };
+                    enemyGroup.position.set((Math.random() - 0.5) * 35, Math.random() * 8, -40 - (Math.random() * 220));
+                    threeScene.add(enemyGroup);
+                    state.glitches3D.push(enemyGroup);
+                }
+
+                // 3. Spawning Carrier Mother Ship
+                const carrierGroup = new THREE.Group();
+                const carrierBody = new THREE.Mesh(new THREE.BoxGeometry(8, 2.5, 15), obstacleMat);
+                carrierGroup.add(carrierBody);
+                const carrierTower = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 3), obstacleMat);
+                carrierTower.position.set(2, 3, 2);
+                carrierGroup.add(carrierTower);
+
+                carrierGroup.userData = { type: 'carrier', droneTimer: 0 };
+                carrierGroup.position.set(0, 4, -180);
+                threeScene.add(carrierGroup);
+                state.glitches3D.push(carrierGroup);
+            }
+
+            state.fragmentsCollected = 0;
+            document.getElementById('fragments-count').innerText = "0 / 5";
+            setExplorationMessage("🛫 انطلق! دمر طائرات وحواجز العدو تلقائياً واجمع 5 صناديق معطيات!");
+
+            setupKeyboard3D();
+            setupJoystickControls();
+            loop3D();
+        }
+
+        function buildEnemyJetModel(material) {
+            const enemyGroup = new THREE.Group();
+            const eBody = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.2, 4.5, 6), material);
+            eBody.rotateX(Math.PI/2);
+            enemyGroup.add(eBody);
+
+            const eWing = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.1, 1.2), material);
+            eWing.position.set(0, 0, -0.2);
+            enemyGroup.add(eWing);
+
+            const eTail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.8), material);
+            eTail.position.set(0, 0.6, 1.5);
+            enemyGroup.add(eTail);
+            return enemyGroup;
+        }
+
+        /* ================= FLIGHT CONTROLS & JOYSTICK SETUP ================= */
+        let joyActive = false;
+        let joyTouchId = null;
+        let joyOriginX = 0;
+        let joyOriginY = 0;
+        const maxJoyDelta = 40;
+
+        function setupJoystickControls() {
+            const base = document.getElementById('joystick-base');
+            const handle = document.getElementById('joystick-handle');
+            if (!base || !handle) return;
+
+            handle.style.left = 'calc(50% - 1.25rem)';
+            handle.style.top = 'calc(50% - 1.25rem)';
+
+            base.addEventListener('touchstart', (e) => {
+                const touch = e.changedTouches[0];
+                joyActive = true;
+                joyTouchId = touch.identifier;
+                const rect = base.getBoundingClientRect();
+                joyOriginX = rect.left + rect.width / 2;
+                joyOriginY = rect.top + rect.height / 2;
+            }, { passive: true });
+
+            base.addEventListener('touchmove', (e) => {
+                if (!joyActive) return;
+                for (let i = 0; i < e.touches.length; i++) {
+                    const touch = e.touches[i];
+                    if (touch.identifier === joyTouchId) {
+                        let dx = touch.clientX - joyOriginX;
+                        let dy = touch.clientY - joyOriginY;
+
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist > maxJoyDelta) {
+                            dx = (dx / dist) * maxJoyDelta;
+                            dy = (dy / dist) * maxJoyDelta;
+                        }
+
+                        handle.style.transform = `translate(${dx}px, ${dy}px)`;
+
+                        state.jetTargetX += (dx / maxJoyDelta) * 0.45;
+                        state.jetTargetY -= (dy / maxJoyDelta) * 0.45;
+                    }
+                }
+            }, { passive: true });
+
+            const endJoy = (e) => {
+                joyActive = false;
+                joyTouchId = null;
+                handle.style.transform = 'translate(0px, 0px)';
+            };
+
+            base.addEventListener('touchend', endJoy, { passive: true });
+            base.addEventListener('touchcancel', endJoy, { passive: true });
+        }
+
+        function setupKeyboard3D() {
+            window.onkeydown = (e) => {
+                keys3D[e.key] = true;
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                    e.preventDefault();
+                }
+            };
+            window.onkeyup = (e) => {
+                keys3D[e.key] = false;
+            };
+        }
+
+        /* ================= BULLET COMBAT ACTIONS ================= */
+        function spawnAutoLaser() {
+            playSound('laser');
+
+            const bulletMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+            const bulletGeo = new THREE.CylinderGeometry(0.1, 0.1, 1.8, 6);
+            bulletGeo.rotateX(Math.PI/2);
+
+            const bulletL = new THREE.Mesh(bulletGeo, bulletMat);
+            bulletL.position.set(state.jetCurrentX - 1.8, state.jetCurrentY, -1.5);
+            threeScene.add(bulletL);
+            state.bullets.push(bulletL);
+
+            const bulletR = new THREE.Mesh(bulletGeo, bulletMat);
+            bulletR.position.set(state.jetCurrentX + 1.8, state.jetCurrentY, -1.5);
+            threeScene.add(bulletR);
+            state.bullets.push(bulletR);
+        }
+
+        /* ================= FLIGHT LOOP CYCLES ================= */
+        function loop3D() {
+            if (state.activeScreen !== 'exploration') return;
+
+            if (state.isPaused) {
+                animationFrame3DId = requestAnimationFrame(loop3D);
+                return;
+            }
+
+            const limitX = 18;
+            const limitY = 7;
+            const speed = 0.25;
+
+            // Keyboard navigation and realistic pitch/roll
+            if (keys3D['ArrowLeft'] || keys3D['a'] || keys3D['A']) {
+                state.jetTargetX -= speed;
+                state.jetRollZ = THREE.MathUtils.lerp(state.jetRollZ, 0.45, 0.12);
+                setJetEngineFrequency(80);
+            } else if (keys3D['ArrowRight'] || keys3D['d'] || keys3D['D']) {
+                state.jetTargetX += speed;
+                state.jetRollZ = THREE.MathUtils.lerp(state.jetRollZ, -0.45, 0.12);
+                setJetEngineFrequency(80);
+            } else {
+                state.jetRollZ = THREE.MathUtils.lerp(state.jetRollZ, 0, 0.08);
+                setJetEngineFrequency(55);
+            }
+
+            if (keys3D['ArrowUp'] || keys3D['w'] || keys3D['W']) {
+                state.jetTargetY += speed;
+                state.jetPitchX = THREE.MathUtils.lerp(state.jetPitchX, -0.22, 0.12);
+            } else if (keys3D['ArrowDown'] || keys3D['s'] || keys3D['S']) {
+                state.jetTargetY -= speed;
+                state.jetPitchX = THREE.MathUtils.lerp(state.jetPitchX, 0.22, 0.12);
+            } else {
+                state.jetPitchX = THREE.MathUtils.lerp(state.jetPitchX, 0, 0.08);
+            }
+
+            state.jetTargetX = THREE.MathUtils.clamp(state.jetTargetX, -limitX, limitX);
+            state.jetTargetY = THREE.MathUtils.clamp(state.jetTargetY, -0.5, limitY);
+
+            state.jetCurrentX = THREE.MathUtils.lerp(state.jetCurrentX, state.jetTargetX, 0.1);
+            state.jetCurrentY = THREE.MathUtils.lerp(state.jetCurrentY, state.jetTargetY, 0.1);
+
+            jetMesh.position.set(state.jetCurrentX, state.jetCurrentY, 0);
+            jetMesh.rotation.z = state.jetRollZ;
+            jetMesh.rotation.x = state.jetPitchX;
+
+            if (engineFireMesh) {
+                engineFireMesh.scale.set(
+                    0.95 + Math.random()*0.1,
+                    1 + Math.random()*0.3,
+                    0.95 + Math.random()*0.1
+                );
+            }
+
+            // Follow camera
+            threeCamera.position.x = THREE.MathUtils.lerp(threeCamera.position.x, state.jetCurrentX * 0.8, 0.06);
+            threeCamera.position.y = THREE.MathUtils.lerp(threeCamera.position.y, (state.jetCurrentY * 0.8) + 4.5, 0.06);
+
+            const flightVelocity = 0.95;
+            const terrainLength = 200;
+
+            // Slide Terrains
+            state.terrainSegments.forEach(terrain => {
+                terrain.position.z += flightVelocity;
+                if (terrain.position.z > 100) {
+                    terrain.position.z -= 3 * terrainLength;
+                }
+            });
+
+            // Slide clouds
+            state.cloudSegments.forEach(cloud => {
+                cloud.position.z += flightVelocity * 0.4;
+                if (cloud.position.z > 50) {
+                    cloud.position.z = -350;
+                    cloud.position.x = (Math.random() - 0.5) * 160;
+                }
+            });
+
+            // Auto shooting
+            const currentTime = Date.now();
+            if (currentTime - lastFireTime > fireCooldown) {
+                spawnAutoLaser();
+                lastFireTime = currentTime;
+            }
+
+            // Laser combat physics
+            for (let bIdx = state.bullets.length - 1; bIdx >= 0; bIdx--) {
+                const bullet = state.bullets[bIdx];
+                bullet.position.z -= 2.2;
+
+                if (bullet.position.z < -300) {
+                    threeScene.remove(bullet);
+                    state.bullets.splice(bIdx, 1);
+                    continue;
+                }
+
+                for (let eIdx = 0; eIdx < state.glitches3D.length; eIdx++) {
+                    const enemy = state.glitches3D[eIdx];
+                    const d = bullet.position.distanceTo(enemy.position);
+                    const isCarrier = (enemy.userData && enemy.userData.type === 'carrier');
+                    
+                    // Collision range: larger for carrier
+                    const collisionRange = isCarrier ? 7.0 : 3.0;
+
+                    if (d < collisionRange) {
+                        playSound('explosion');
+                        state.score += 20;
+                        updateHUD();
+
+                        if (isCarrier) {
+                            addTerminalLog("💥 تم ضرب سفينة العدو الحاملة! (+20 نقطة)");
+                            // Shift carrier back slightly instead of destroying instantly
+                            enemy.position.z -= 15;
+                        } else {
+                            addTerminalLog("💥 تم تدمير عنصر معادٍ بنجاح! (+20 نقطة)");
+                            enemy.position.z = -240;
+                            enemy.position.x = (Math.random() - 0.5) * 35;
+                            enemy.position.y = Math.random() * 8;
+                        }
+
+                        threeScene.remove(bullet);
+                        state.bullets.splice(bIdx, 1);
+                        break;
+                    }
+                }
+            }
+
+            // Check information box collections
+            state.gates3D.forEach(gate => {
+                const box = gate.mesh.getObjectByName("datacrate");
+                if (box) {
+                    box.rotation.y += 0.02;
+                    box.rotation.x += 0.01;
+                }
+
+                gate.mesh.position.z += flightVelocity;
+
+                if (!gate.collected) {
+                    const dist = jetMesh.position.distanceTo(gate.mesh.position);
+                    if (dist < 3.8) {
+                        gate.collected = true;
+                        state.fragmentsCollected++;
+                        playSound('collect');
+                        state.score += 50;
+                        updateHUD();
+
+                        document.getElementById('fragments-count').innerText = `${state.fragmentsCollected} / 5`;
+                        addTerminalLog(`تمت استعادة حزمة معلومات: "${gate.text}" (+50 نقطة)`);
+                        setExplorationMessage(`📦 مستند مستعاد: <span class="text-emerald-300 font-bold">${gate.text}</span>`);
+
+                        gate.mesh.scale.set(0.01, 0.01, 0.01);
+
+                        if (state.fragmentsCollected === 5) {
+                            setTimeout(() => {
+                                triggerIntermediaryNotebookPhase();
+                            }, 1200);
+                        }
+                    }
+                }
+
+                if (gate.mesh.position.z > 15 && !gate.collected) {
+                    gate.mesh.position.z = -250;
+                    gate.mesh.position.x = (Math.random() - 0.5) * 32;
+                    gate.mesh.position.y = 1 + (Math.random() * 6);
+                }
+            });
+
+            // Enemies/obstacles physics and player collision
+            state.glitches3D.forEach(enemy => {
+                const uType = enemy.userData ? enemy.userData.type : 'static_jet';
+
+                // Handle Level-based movement
+                if (uType === 'rock') {
+                    enemy.rotation.y += enemy.userData.spinSpeed;
+                    enemy.rotation.x += enemy.userData.spinSpeed;
+                    enemy.position.z += flightVelocity * 1.05;
+                } else if (uType === 'moving_jet') {
+                    enemy.position.z += flightVelocity * 1.15;
+                    // Move left and right
+                    enemy.position.x = Math.sin((Date.now() * 0.003) + enemy.userData.driftOffset) * 14;
+                } else if (uType === 'carrier') {
+                    enemy.position.z += flightVelocity * 0.4; // Slowly moves forward
+                    
+                    // Carrier launch Drones
+                    enemy.userData.droneTimer += 1;
+                    if (enemy.userData.droneTimer > 120) { // Every 2 seconds approx
+                        enemy.userData.droneTimer = 0;
+                        launchCarrierDrone(enemy.position);
+                    }
+                } else if (uType === 'drone') {
+                    enemy.position.z += flightVelocity * 1.8; // Fast moving
+                } else {
+                    // Static jet (Z movement only)
+                    enemy.position.z += flightVelocity * 1.15;
+                }
+
+                const dist = jetMesh.position.distanceTo(enemy.position);
+                const isCarrier = (uType === 'carrier');
+                const colDist = isCarrier ? 5.5 : 2.5;
+
+                if (dist < colDist) {
+                    triggerDamageFlash();
+                    playSound('wrong');
+
+                    if (!isCarrier) {
+                        enemy.position.z = -220;
+                        enemy.position.x = (Math.random() - 0.5) * 35;
+                        enemy.position.y = Math.random() * 8;
+                    }
+
+                    state.lives--;
+                    addTerminalLog("⚠️ اصطدام! تضرر درع المقاتلة بضربة من قوى الأعداء (-1)");
+                    updateHUD();
+
+                    if (state.lives <= 0) {
+                        switchScreen('failed');
+                    }
+                }
+
+                // Recycle out of bounds enemies
+                if (enemy.position.z > 15) {
+                    if (uType === 'drone') {
+                        // Drone dies once passed
+                        threeScene.remove(enemy);
+                        const idx = state.glitches3D.indexOf(enemy);
+                        if (idx > -1) state.glitches3D.splice(idx, 1);
+                    } else if (uType === 'carrier') {
+                        enemy.position.z = -250;
+                    } else {
+                        enemy.position.z = -210 - (Math.random() * 40);
+                        enemy.position.x = (Math.random() - 0.5) * 35;
+                        enemy.position.y = Math.random() * 8;
+                    }
+                }
+            });
+
+            threeRenderer.render(threeScene, threeCamera);
+            animationFrame3DId = requestAnimationFrame(loop3D);
+        }
+
+        // Spawns a fast drone launched from Level 16-20 Carrier
+        function launchCarrierDrone(carrierPos) {
+            const droneMat = new THREE.MeshStandardMaterial({
+                color: 0xf43f5e,
+                emissive: 0x991b1b,
+                metalness: 0.9
+            });
+            const drone = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.8, 5), droneMat);
+            body.rotateX(Math.PI/2);
+            drone.add(body);
+
+            drone.userData = { type: 'drone' };
+            drone.position.set(carrierPos.x, carrierPos.y, carrierPos.z + 5);
+            threeScene.add(drone);
+            state.glitches3D.push(drone);
+            
+            addTerminalLog("⚠️ تحذير: أطلقت سفينة العدو الحاملة طائرة بدون طيار (Drone)!");
+        }
+
+        function triggerDamageFlash() {
+            const flash = document.getElementById('damage-flash');
+            if (flash) {
+                flash.style.opacity = '1';
+                setTimeout(() => {
+                    flash.style.opacity = '0';
+                }, 150);
+            }
+        }
+
+        function stop3DLoop() {
+            if (animationFrame3DId) {
+                cancelAnimationFrame(animationFrame3DId);
+                animationFrame3DId = null;
+            }
+        }
+
+        /* ================= STUDYING RETRIEVED DATA ================= */
+        function triggerIntermediaryNotebookPhase() {
+            stop3DLoop();
+            stopJetEngineSound();
+            playSound('correct');
+
+            const levelData = LEVELS[state.currentLevel];
+            if (!levelData) return;
+
+            const notebookContent = document.getElementById('notebook-curriculum-content');
+            if (notebookContent) {
+                notebookContent.innerHTML = levelData.notes;
+            }
+
+            const advisorText = document.getElementById('co-pilot-text');
+            if (advisorText) {
+                advisorText.innerHTML = `لقد قمنا بالهبوط الاضطراري في المحطة الأرضية لفتح الملف النحوي للمستوى <strong>${state.currentLevel}</strong>. يرجى مراجعة القواعد بالكامل بالوسط للتحضير للاختبار.`;
+            }
+
+            addTerminalLog(`نجاح التحليق التكتيكي! فتح شفرات مفكرة الطيران النحوية للمستوى ${state.currentLevel}...`);
+            switchScreen('notebook-briefing');
+        }
+
+        function bypassExploration() {
+            addTerminalLog("تم استخدام التجاوز التكتيكي السريع للطبقة الأمنية.");
+            triggerIntermediaryNotebookPhase();
+        }
+
+        function transitionToActiveQuiz() {
+            playSound('click');
+            startQuizPhase();
+        }
+
+        /* ================= CONNECTING TO THE GEMINI API ================= */
+        async function fetchGeminiAPI(payload) {
+            // Free Tier URL endpoint
+            const apiKey = ""; // Insert Key here if needed
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            
+            let delay = 1000;
+            const retries = 3;
+            
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                    if (response.status === 429) { 
+                        await new Promise(res => setTimeout(res, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    throw new Error(`API status ${response.status}`);
+                } catch (err) {
+                    if (i === retries - 1) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        /* ================= GEMINI AI: CO-PILOT CHAT ================= */
+        async function sendCopilotMessage() {
+            const inputEl = document.getElementById('copilot-input');
+            const message = inputEl.value.trim();
+            if (!message) return;
+
+            inputEl.value = '';
+            playSound('click');
+
+            const copilotBox = document.getElementById('co-pilot-box');
+            
+            const userMsgHtml = `<div class="bg-slate-900 border border-slate-800 p-2 rounded-xl text-[11px] text-cyan-300">
+                <strong>أنت:</strong> ${escapeHTML(message)}
+            </div>`;
+            copilotBox.insertAdjacentHTML('beforeend', userMsgHtml);
+            copilotBox.scrollTop = copilotBox.scrollHeight;
+
+            const pendingId = "copilot-pending-" + Date.now();
+            const pendingHtml = `<div id="${pendingId}" class="bg-slate-900/40 p-2 rounded-xl text-[11px] text-slate-400 animate-pulse">
+                <strong>مساعد الطيار:</strong> جاري الإرسال عبر راديو Gemini AI...
+            </div>`;
+            copilotBox.insertAdjacentHTML('beforeend', pendingHtml);
+            copilotBox.scrollTop = copilotBox.scrollHeight;
+
+            const systemPrompt = `أنت مساعد الطيار النحوي في مركبة جوية حربية لتعليم قواعد اللغة العربية وموضوع التوابع. أجب بلغة ودية للغاية كأنك في راديو كابينة وبإيجاز فائق (3 أسطر على الأكثر). وجه كلامك للطيار بعبارات تكتيكية مثل "أيها القائد" أو "أيها الطيار النخبة".`;
+
+            const payload = {
+                contents: [{ parts: [{ text: `المستخدم يسأل: ${message}` }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            try {
+                const result = await fetchGeminiAPI(payload);
+                const replyText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "عذراً أيها القائد، الإشارة مشوشة الآن! أعد المحاولة.";
+                
+                const pendingEl = document.getElementById(pendingId);
+                if (pendingEl) pendingEl.remove();
+
+                const aiMsgHtml = `<div class="bg-indigo-950/40 border border-indigo-900/30 p-2 rounded-xl text-[11px] text-slate-300">
+                    <strong>مساعد الطيار:</strong> ${escapeHTML(replyText)}
+                </div>`;
+                copilotBox.insertAdjacentHTML('beforeend', aiMsgHtml);
+                copilotBox.scrollTop = copilotBox.scrollHeight;
+                addTerminalLog("📡 تم استقبال اتصال لاسلكي من مساعد الطيار الآلي.");
+                playSound('correct');
+            } catch (err) {
+                console.error(err);
+                const pendingEl = document.getElementById(pendingId);
+                if (pendingEl) pendingEl.remove();
+                
+                copilotBox.insertAdjacentHTML('beforeend', `<div class="bg-red-950/30 border border-red-900/40 p-2 rounded-xl text-[11px] text-red-400">
+                    <strong>مساعد الطيار:</strong> عذراً أيها القائد، تعذر الاتصال بالخادم المركزي!
+                </div>`);
+                copilotBox.scrollTop = copilotBox.scrollHeight;
+            }
+        }
+
+        /* ================= GEMINI AI: MISTAKE ANALYZER ================= */
+        async function requestAIMistakeExplanation(question, selectedAns, correctAns, isCorrect) {
+            const explainBtn = document.getElementById('ai-explain-btn');
+            const explainLoader = document.getElementById('ai-explain-loader');
+            const explainContent = document.getElementById('ai-explanation-content');
+
+            explainBtn.disabled = true;
+            explainLoader.classList.remove('hidden');
+            explainContent.classList.add('hidden');
+            playSound('click');
+
+            const systemPrompt = `أنت معلم لغة عربية محترف ومتعاطف. تخصصك تبسيط قواعد النحو (موضوع التوابع). اشرح للمستخدم بعبارات موجزة وودية للغاية (في حدود سطرين أو ثلاثة) كأنك في محاكي طيران عسكري، لماذا الإجابة الصحيحة هي الإجابة الفلانية وليست الخيار الذي اختاره.`;
+
+            let promptQuery = `السؤال النحوي: "${question}".\n`;
+            if (isCorrect) {
+                promptQuery += `المستخدم اختار الخيار الصحيح: "${correctAns}". اشرح له لمَ هذا الخيار دقيق لتثبيت المعلومة لديه بطريقة ممتعة.`;
+            } else {
+                promptQuery += `المستخدم اختار خياراً خاطئاً: "${selectedAns}". الخيار الصحيح هو: "${correctAns}". اشرح له ببساطة السبب العلمي للخطأ وكيف يتجنبه.`;
+            }
+
+            const payload = {
+                contents: [{ parts: [{ text: promptQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            try {
+                const result = await fetchGeminiAPI(payload);
+                const explanation = result?.candidates?.[0]?.content?.parts?.[0]?.text || "تعذر صياغة الشرح حالياً.";
+                
+                explainLoader.classList.add('hidden');
+                explainContent.innerHTML = `<strong>تحليل معلم الطيران الآلي 🤖:</strong><br>${escapeHTML(explanation)}`;
+                explainContent.classList.remove('hidden');
+                explainBtn.disabled = false;
+                playSound('correct');
+                addTerminalLog("📡 تم استقبال شرح نحوي مخصص من الذكاء الاصطناعي.");
+            } catch (err) {
+                console.error(err);
+                explainLoader.classList.add('hidden');
+                explainContent.innerText = "تعذر الاتصال بقاعدة بيانات Gemini AI حالياً.";
+                explainContent.classList.remove('hidden');
+                explainBtn.disabled = false;
+            }
+        }
+
+        /* ================= GEMINI AI: DYNAMIC CUSTOM CHALLENGE ================= */
+        async function requestAICustomChallenge() {
+            playSound('click');
+            addTerminalLog("📡 جاري توليد سؤال تكتيكي مخصص باستعمال Gemini AI...");
+            
+            const originalGrid = document.getElementById('levels-grid');
+            const cachedHTML = originalGrid.innerHTML;
+            
+            originalGrid.innerHTML = `
+                <div class="col-span-1 md:col-span-2 flex flex-col items-center justify-center py-10 gap-3">
+                    <span class="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-cyan-400"></span>
+                    <p class="text-xs text-cyan-400 animate-pulse font-mono">توليد سؤال فريد ومخصص لفك قفل القطاع...</p>
+                </div>
+            `;
+
+            const levelData = LEVELS[state.currentLevel];
+            const systemPrompt = `أنت خبير فني في وضع أسئلة النحو للتوابع العربية. تنتج أسئلة ذكاء اصطناعي متعددة الخيارات بجودة فائقة في موضوع التوابع (النعت، التوكيد، العطف، البدل). أجب حصرياً بصيغة JSON متوافقة مع هذا المخطط:
+            {
+                "question": "نص السؤال هنا",
+                "options": ["خيار 1", "خيار 2", "خيار 3", "خيار 4"],
+                "correctIndex": 0,
+                "tip": "القاعدة الأساسية الملخصة للسؤال",
+                "explanation": "شرح علمي دقيق لسبب صحة الخيار المحدد"
+            }`;
+
+            const userPrompt = `ولد سؤالاً جديداً ومميزاً في تخصص: "${levelData.title}" لطلاب الجامعة، بمستوى صعوبة ممتع وغير تقليدي.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            "question": { "type": "STRING" },
+                            "options": {
+                                "type": "ARRAY",
+                                "items": { "type": "STRING" }
+                            },
+                            "correctIndex": { "type": "INTEGER" },
+                            "tip": { "type": "STRING" },
+                            "explanation": { "type": "STRING" }
+                        },
+                        "required": ["question", "options", "correctIndex", "tip", "explanation"]
+                    }
+                }
+            };
+
+            try {
+                const result = await fetchGeminiAPI(payload);
+                const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawJson) throw new Error("Null response");
+                
+                const customQuiz = JSON.parse(rawJson);
+                originalGrid.innerHTML = cachedHTML;
+                launchCustomAILevel(customQuiz);
+            } catch (err) {
+                console.error(err);
+                addTerminalLog("✗ فشل فك قفل الاتصال مع الذكاء الاصطناعي. العودة للنظام اليدوي.");
+                originalGrid.innerHTML = cachedHTML;
+            }
+        }
+
+        function launchCustomAILevel(quizData) {
+            playSound('correct');
+            switchScreen('quiz');
+
+            addTerminalLog("📡 تم تحميل اختبار ذكاء اصطناعي مخصص بنجاح.");
+            
+            const advisorText = document.getElementById('co-pilot-text');
+            if (advisorText) {
+                advisorText.innerHTML = `بوابة فك التشفير نشطة بسؤال ذكاء اصطناعي فريد تم توليده الآن خصيصاً لك. أثبت مهارتك النحوية!`;
+            }
+
+            document.getElementById('quiz-educational-tip').innerText = quizData.tip || "قاعدة تكميلية للذكاء الاصطناعي.";
+            document.getElementById('quiz-question-text').innerText = quizData.question;
+
+            const container = document.getElementById('quiz-options-container');
+            container.innerHTML = '';
+
+            quizData.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-right bg-slate-900 hover:bg-slate-850 border border-slate-800 p-4 rounded-xl text-xs md:text-sm leading-relaxed transition-all hover:border-amber-500/50 hover:text-white flex items-start gap-3 active:scale-98";
+                
+                const prefix = ['أ', 'ب', 'ج', 'د'][idx] || '-';
+                btn.innerHTML = `
+                    <span class="bg-slate-800 text-amber-400 font-bold w-5 h-5 rounded flex items-center justify-center shrink-0 text-xs">${prefix}</span>
+                    <span class="pt-0.5">${opt}</span>
+                `;
+
+                btn.onclick = () => submitAICustomAnswer(idx, btn, quizData);
+                container.appendChild(btn);
+            });
+
+            const nextBtn = document.getElementById('quiz-next-btn');
+            nextBtn.disabled = true;
+            nextBtn.classList.add('bg-slate-900', 'text-slate-400');
+            nextBtn.classList.remove('bg-amber-500', 'text-slate-950');
+
+            const feedbackBox = document.getElementById('quiz-feedback-box');
+            feedbackBox.classList.add('hidden');
+        }
+
+        function submitAICustomAnswer(selectedIndex, selectedBtn, quizData) {
+            const isCorrect = selectedIndex === quizData.correctIndex;
+            const container = document.getElementById('quiz-options-container');
+            const buttons = container.querySelectorAll('button');
+
+            buttons.forEach(btn => {
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+            });
+
+            const feedbackBox = document.getElementById('quiz-feedback-box');
+            const feedbackText = document.getElementById('quiz-feedback');
+            feedbackBox.classList.remove('hidden');
+
+            if (isCorrect) {
+                playSound('correct');
+                selectedBtn.classList.remove('opacity-50', 'bg-slate-900', 'border-slate-800');
+                selectedBtn.classList.add('bg-emerald-950/80', 'border-emerald-500', 'text-emerald-300', 'glow-green');
+
+                feedbackText.className = "rounded-xl p-3 text-xs font-bold text-center border bg-emerald-950/50 border-emerald-500/50 text-emerald-400 my-1";
+                feedbackText.innerText = "✓ رمز التشفير صحيح! تم فك شفرة الملف بنجاح وتحديث قاعدة البيانات.";
+
+                state.score += 150; 
+                addTerminalLog(`إجابة صحيحة لسؤال الذكاء الاصطناعي! (+150 نقطة)`);
+            } else {
+                playSound('wrong');
+                selectedBtn.classList.remove('opacity-50', 'bg-slate-900', 'border-slate-800');
+                selectedBtn.classList.add('bg-red-950/80', 'border-red-500', 'text-red-300', 'glow-red');
+
+                const correctBtn = buttons[quizData.correctIndex];
+                if (correctBtn) {
+                    correctBtn.classList.remove('opacity-50', 'bg-slate-900', 'border-slate-800');
+                    correctBtn.classList.add('bg-emerald-950/40', 'border-emerald-500/50', 'text-emerald-300');
+                }
+
+                feedbackText.className = "rounded-xl p-3 text-xs font-bold text-center border bg-red-950/50 border-red-500/50 text-red-400 my-1";
+                feedbackText.innerText = "✗ رمز خاطئ! لم تنجح في فك تشفير هذا الملف وتضررت طاقة المقاتلة.";
+
+                state.lives--;
+                addTerminalLog(`تحذير: رمز فك التشفير خاطئ لقفل الجملة (-1 طاقة).`);
+            }
+
+            const explainBtn = document.getElementById('ai-explain-btn');
+            const explainContent = document.getElementById('ai-explanation-content');
+            
+            explainBtn.classList.remove('hidden');
+            explainContent.classList.add('hidden');
+
+            const question = quizData.question;
+            const correctAns = quizData.options[quizData.correctIndex];
+            const selectedAns = quizData.options[selectedIndex];
+
+            explainBtn.onclick = () => requestAIMistakeExplanation(question, selectedAns, correctAns, isCorrect);
+
+            const nextBtn = document.getElementById('quiz-next-btn');
+            nextBtn.disabled = false;
+            nextBtn.classList.remove('bg-slate-900', 'text-slate-400');
+            nextBtn.classList.add('bg-amber-500', 'text-slate-950');
+
+            updateHUD();
+        }
+
+        /* ================= DECRYPTION QUIZ SYSTEM ================= */
+        function startQuizPhase() {
+            const levelData = LEVELS[state.currentLevel];
+            if (!levelData) return;
+
+            switchScreen('quiz');
+
+            const advisorText = document.getElementById('co-pilot-text');
+            if (advisorText) {
+                advisorText.innerHTML = `بوابة فك التشفير نشطة الآن. قم بالإجابة على السؤال المعروض بالوسط بشكل صحيح لتتمكن من تأمين قاعدة البيانات اللغوية لهذا المستوى.`;
+            }
+
+            document.getElementById('quiz-educational-tip').innerText = levelData.tip;
+            document.getElementById('quiz-question-text').innerText = levelData.question;
+
+            const container = document.getElementById('quiz-options-container');
+            container.innerHTML = '';
+
+            levelData.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-right bg-slate-900 hover:bg-slate-850 border border-slate-800 p-4 rounded-xl text-xs md:text-sm leading-relaxed transition-all hover:border-amber-500/50 hover:text-white flex items-start gap-3 active:scale-98";
+                
+                const prefix = ['أ', 'ب', 'ج', 'د'][idx] || '-';
+                btn.innerHTML = `
+                    <span class="bg-slate-800 text-amber-400 font-bold w-5 h-5 rounded flex items-center justify-center shrink-0 text-xs">${prefix}</span>
+                    <span class="pt-0.5">${opt}</span>
+                `;
+
+                btn.onclick = () => submitQuizAnswer(idx, btn);
+                container.appendChild(btn);
+            });
+
+            const nextBtn = document.getElementById('quiz-next-btn');
+            nextBtn.disabled = true;
+            nextBtn.classList.add('bg-slate-900', 'text-slate-400');
+            nextBtn.classList.remove('bg-amber-500', 'text-slate-950');
+
+            const feedbackBox = document.getElementById('quiz-feedback-box');
+            feedbackBox.classList.add('hidden');
+        }
+
+        function submitQuizAnswer(selectedIndex, selectedBtn) {
+            const levelData = LEVELS[state.currentLevel];
+            const isCorrect = selectedIndex === levelData.correct;
+
+            const container = document.getElementById('quiz-options-container');
+            const buttons = container.querySelectorAll('button');
+
+            buttons.forEach(btn => {
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+            });
+
+            const feedbackBox = document.getElementById('quiz-feedback-box');
+            const feedbackText = document.getElementById('quiz-feedback');
+            feedbackBox.classList.remove('hidden');
+
+            if (isCorrect) {
+                playSound('correct');
+                selectedBtn.classList.remove('opacity-50', 'bg-slate-900', 'border-slate-800');
+                selectedBtn.classList.add('bg-emerald-950/80', 'border-emerald-500', 'text-emerald-300', 'glow-green');
+
+                feedbackText.className = "rounded-xl p-3 text-xs font-bold text-center border bg-emerald-950/50 border-emerald-500/50 text-emerald-400 my-1";
+                feedbackText.innerText = "✓ رمز التشفير صحيح! تم فك شفرة الملف بنجاح وتحديث قاعدة البيانات.";
+
+                state.score += 100;
+                addTerminalLog(`إجابة صحيحة للرمز النحوي! (+100 نقطة)`);
+            } else {
+                playSound('wrong');
+                selectedBtn.classList.remove('opacity-50', 'bg-slate-900', 'border-slate-800');
+                selectedBtn.classList.add('bg-red-950/80', 'border-red-500', 'text-red-300', 'glow-red');
+
+                const correctBtn = buttons[levelData.correct];
+                if (correctBtn) {
+                    correctBtn.classList.remove('opacity-50', 'bg-slate-900', 'border-slate-800');
+                    correctBtn.classList.add('bg-emerald-950/40', 'border-emerald-500/50', 'text-emerald-300');
+                }
+
+                feedbackText.className = "rounded-xl p-3 text-xs font-bold text-center border bg-red-950/50 border-red-500/50 text-red-400 my-1";
+                feedbackText.innerText = "✗ رمز خاطئ! لم تنجح في فك تشفير هذا الملف وتضررت طاقة المقاتلة.";
+
+                state.lives--;
+                addTerminalLog(`تحذير: رمز فك التشفير خاطئ لقفل الجملة (-1 طاقة).`);
+            }
+
+            const explainBtn = document.getElementById('ai-explain-btn');
+            const explainContent = document.getElementById('ai-explanation-content');
+            
+            explainBtn.classList.remove('hidden');
+            explainContent.classList.add('hidden');
+
+            const question = levelData.question;
+            const correctAns = levelData.options[levelData.correct];
+            const selectedAns = levelData.options[selectedIndex];
+
+            explainBtn.onclick = () => requestAIMistakeExplanation(question, selectedAns, correctAns, isCorrect);
+
+            const nextBtn = document.getElementById('quiz-next-btn');
+            nextBtn.disabled = false;
+            nextBtn.classList.remove('bg-slate-900', 'text-slate-400');
+            nextBtn.classList.add('bg-amber-500', 'text-slate-950');
+
+            updateHUD();
+        }
+
+        /* ================= GAMEPLAY CONTROL ACTIONS ================= */
+        function handleQuizNext() {
+            if (state.lives <= 0) {
+                switchScreen('failed');
+                addTerminalLog("تم إيقاف عملية الاستعادة بسبب نفاذ طاقة المقاتلة بالكامل.");
+            } else {
+                if (!state.completedLevels.includes(state.currentLevel)) {
+                    state.completedLevels.push(state.currentLevel);
+                }
+
+                state.score += 200;
+                updateHUD();
+
+                if (state.currentLevel === 20) {
+                    playSound('correct');
+                    document.getElementById('final-score').innerText = state.score;
+                    switchScreen('game-complete');
+                    addTerminalLog("🎉 نصر ساحق! تم إنقاذ خوادم اللغة العربية بالكامل في الفضاء!");
+                } else {
+                    playSound('correct');
+                    const rewardPointsEl = document.getElementById('reward-points');
+                    if (rewardPointsEl) rewardPointsEl.innerText = "+200";
+                    const totalRewardEl = document.getElementById('reward-total-score');
+                    if (totalRewardEl) totalRewardEl.innerText = state.score;
+
+                    document.getElementById('success-level-title').innerText = `تمت استعادة حزمة البيانات النحوية للمهمة ${state.currentLevel} بنجاح!`;
+
+                    switchScreen('success');
+                    addTerminalLog(`اكتملت المهمة ${state.currentLevel} بنجاح فوق كوكب الأرض.`);
+                }
+            }
+        }
+
+        function restartCurrentLevel() {
+            state.lives = 5;
+            launchLevel(state.currentLevel);
+        }
+
+        function goToNextLevel() {
+            if (state.currentLevel < 20) {
+                launchLevel(state.currentLevel + 1);
+            } else {
+                backToMap();
+            }
+        }
+
+        function restartWholeGame() {
+            state.score = 0;
+            state.lives = 5;
+            state.currentLevel = 1;
+            state.completedLevels = [];
+            
+            addTerminalLog("تمت إعادة تشغيل كافة بروتوكولات حماية الأنظمة.");
+            switchScreen('map');
+            updateHUD();
+        }
+
+        function setExplorationMessage(msg) {
+            const el = document.getElementById('hud-message');
+            if (el) {
+                el.innerHTML = `<div class="bg-slate-900/95 border border-cyan-500/50 text-cyan-300 text-[10px] py-1.5 px-3.5 rounded-lg text-center shadow-lg font-bold">${msg}</div>`;
+            }
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag] || tag)
+            );
+        }
+
+        window.onload = function() {
+            addTerminalLog("تم تحميل محاكي الطيران التكتيكي بنجاح. يرجى البدء بالتجهيز.");
+        };
+
+        window.addEventListener('resize', () => {
+            if (state.activeScreen === 'exploration' && threeRenderer && threeCamera) {
+                const wrapper = document.getElementById('threejs-canvas-wrapper');
+                if (wrapper) {
+                    const width = wrapper.clientWidth;
+                    const height = wrapper.clientHeight || 400;
+                    threeCamera.aspect = width / height;
+                    threeCamera.updateProjectionMatrix();
+                    threeRenderer.setSize(width, height);
+                }
+            }
+        });
+    </script>
+</body>
+</html>
